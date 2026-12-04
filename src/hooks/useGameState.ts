@@ -8,6 +8,7 @@ import type {
   ModeProgress,
   NegotiationSession,
   OutcomeType,
+  SellableItem,
 } from '../types/game';
 
 const STORAGE_KEY = 'baraholka_pro_state_v2';
@@ -24,6 +25,7 @@ function createEmptyProgress(): ModeProgress {
     careerCommissionUah: 0,
     buyerSessions: {},
     totalResellProfitUah: 0,
+    customSellables: [],
   };
 }
 
@@ -173,6 +175,20 @@ export function useGameState() {
     });
   }, []);
 
+  const addCustomSellable = useCallback((item: SellableItem) => {
+    setState((prev) => {
+      const m = prev.mode;
+      const cur = prev[m];
+      return {
+        ...prev,
+        [m]: {
+          ...cur,
+          customSellables: [item, ...(cur.customSellables ?? [])],
+        },
+      };
+    });
+  }, []);
+
   const resetCurrentMode = useCallback(() => {
     setState((prev) => ({
       ...prev,
@@ -191,6 +207,7 @@ export function useGameState() {
     toggleFavorite,
     upsertSession,
     upsertBuyerSession,
+    addCustomSellable,
     resetCurrentMode,
   };
 }

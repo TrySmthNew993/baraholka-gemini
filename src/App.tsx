@@ -31,6 +31,7 @@ export function App() {
     toggleFavorite,
     upsertSession,
     upsertBuyerSession,
+    addCustomSellable,
     resetCurrentMode,
   } = useGameState();
 
@@ -110,8 +111,10 @@ export function App() {
               sessions={activeProgress.sessions}
               itemsById={ITEMS_BY_ID}
               buyerSessions={activeProgress.buyerSessions ?? {}}
+              customSellables={activeProgress.customSellables ?? []}
               totalResellProfitUah={activeProgress.totalResellProfitUah ?? 0}
               onUpsertBuyerSession={upsertBuyerSession}
+              onAddCustomSellable={addCustomSellable}
             />
           )}
 

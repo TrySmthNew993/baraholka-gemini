@@ -209,6 +209,11 @@ export interface SellableItem {
   image: string;
   hiddenFlaw?: LocalizedText;
   fromPurchased?: boolean;
+  isCustom?: boolean;
+  category?: Exclude<CategoryId, 'all'>;
+  condition?: ConditionId;
+  description?: LocalizedText;
+  location?: LocalizedText;
 }
 
 export interface BuyerSession {
@@ -242,6 +247,7 @@ export interface ModeProgress {
   careerCommissionUah: number;
   buyerSessions: Record<string, BuyerSession>;
   totalResellProfitUah: number;
+  customSellables?: SellableItem[];
 }
 
 export interface GameState {

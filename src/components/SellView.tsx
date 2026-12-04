@@ -6,12 +6,14 @@ import {
   ChevronDown,
   ChevronUp,
   Package,
+  Plus,
   RefreshCw,
   Send,
   ShieldAlert,
   Sparkles,
   Tag,
 } from 'lucide-react';
+import { CreateListingModal } from './CreateListingModal';
 import type {
   BuyerSession,
   Currency,
@@ -44,8 +46,10 @@ interface SellViewProps {
   sessions: Record<string, NegotiationSession>;
   itemsById: Record<string, MarketplaceItem>;
   buyerSessions: Record<string, BuyerSession>;
+  customSellables: SellableItem[];
   totalResellProfitUah: number;
   onUpsertBuyerSession: (bs: BuyerSession) => void;
+  onAddCustomSellable: (item: SellableItem) => void;
 }
 
 const LEGALITY_META: Record<
@@ -77,11 +81,14 @@ export function SellView({
   sessions,
   itemsById,
   buyerSessions,
+  customSellables,
   totalResellProfitUah,
   onUpsertBuyerSession,
+  onAddCustomSellable,
 }: SellViewProps) {
   const [filter, setFilter] = useState<'all' | 'bought' | SellLegality>('all');
   const [selectedItem, setSelectedItem] = useState<SellableItem | null>(null);
+  const [showCreateModal, setShowCreateModal] = useState(false);
   const [askingDisplay, setAskingDisplay] = useState(0);
   const [honestListing, setHonestListing] = useState(true);
   const [activeBuyerId, setActiveBuyerId] = useState<string | null>(null);
@@ -109,10 +116,11 @@ export function SellView({
 
   const allSellables = useMemo(
     () => [
+      ...customSellables.filter((i) => !soldItemIds.has(i.id)),
       ...purchasedItems,
       ...READY_TO_SELL_ITEMS.filter((i) => !soldItemIds.has(i.id)),
     ],
-    [purchasedItems, soldItemIds]
+    [customSellables, purchasedItems, soldItemIds]
   );
 
   const filtered = useMemo(() => {
@@ -123,7 +131,7 @@ export function SellView({
 
   const activeBuyerSession = activeBuyerId ? buyerSessions[activeBuyerId] : undefined;
   const activeSellItem = activeBuyerSession
-    ? [...buildPurchasedSellables(sessions, itemsById), ...READY_TO_SELL_ITEMS].find(
+    ? [...customSellables, ...buildPurchasedSellables(sessions, itemsById), ...READY_TO_SELL_ITEMS].find(
         (i) => i.id === activeBuyerSession.sellItemId
       ) ?? READY_TO_SELL_ITEMS[0]
     : undefined;
@@ -508,14 +516,36 @@ export function SellView({
           </p>
         </div>
 
-        <div className="bg-white/10 border border-white/15 px-2.5 py-1 rounded-full text-[11.5px] font-bold text-[#23e5db] flex items-center gap-1">
-          <Sparkles className="w-3.5 h-3.5" />
-          <span>
-            {totalResellProfitUah >= 0 ? '+' : ''}
-            {formatPrice(totalResellProfitUah, currency)}
-          </span>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setShowCreateModal(true)}
+            className="bg-[#23e5db] text-[#002f34] px-2.5 py-1.5 rounded-full text-[11.5px] font-extrabold flex items-center gap-1 cursor-pointer active:scale-95 transition"
+          >
+            <Plus className="w-3.5 h-3.5 stroke-[2.5px]" />
+            <span>{lang === 'uk' ? 'Свій лот' : 'Add Item'}</span>
+          </button>
+          <div className="bg-white/10 border border-white/15 px-2.5 py-1 rounded-full text-[11.5px] font-bold text-[#23e5db] flex items-center gap-1">
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>
+              {totalResellProfitUah >= 0 ? '+' : ''}
+              {formatPrice(totalResellProfitUah, currency)}
+            </span>
+          </div>
         </div>
       </header>
+
+      {showCreateModal && (
+        <CreateListingModal
+          lang={lang}
+          currency={currency}
+          onClose={() => setShowCreateModal(false)}
+          onCreate={(item) => {
+            onAddCustomSellable(item);
+            setShowCreateModal(false);
+          }}
+        />
+      )}
 
       <div className="bg-white border-b border-slate-200 flex gap-1.5 overflow-x-auto no-scrollbar px-3 py-2.5 shrink-0">
         {(['all', 'bought', 'legal_new', 'legal_old', 'gray_sketchy'] as const).map(

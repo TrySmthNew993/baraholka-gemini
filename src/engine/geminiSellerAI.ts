@@ -595,6 +595,10 @@ function buildBuyerSystemPrompt(
 
 LISTING YOU WANT TO BUY:
 - Item: ${bs.title[lang]}
+${item.category ? `- Category: ${item.category}` : ''}
+${item.condition ? `- Condition: ${item.condition}` : ''}
+${item.location ? `- Location: ${item.location[lang]}` : ''}
+${item.description ? `- Seller's Description: ${item.description[lang]}` : ''}
 - Seller's Asking Price: ${bs.askingPriceUah} UAH (~${Math.round(bs.askingPriceUah / UAH_PER_EUR)} EUR)
 - Your Current Offer: ${bs.buyerOfferUah} UAH (~${Math.round(bs.buyerOfferUah / UAH_PER_EUR)} EUR)
 - ${flawNote}
