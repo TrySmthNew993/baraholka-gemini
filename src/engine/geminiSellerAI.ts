@@ -37,7 +37,7 @@ export const PROVIDER_DEFAULTS: Record<
   groq: {
     label: 'Groq (Free & Fast)',
     baseUrl: 'https://api.groq.com/openai/v1',
-    defaultModel: 'llama-3.3-70b-versatile',
+    defaultModel: 'openai/gpt-oss-120b',
     keyHint: 'gsk_...',
     keyUrl: 'https://console.groq.com/keys',
   },
@@ -307,6 +307,33 @@ async function callGeminiWithFallback(
   throw lastErr;
 }
 
+async function discoverChatModel(
+  baseUrl: string,
+  headers: Record<string, string>
+): Promise<string | null> {
+  try {
+    const res = await fetch(`${baseUrl}/models`, { headers });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { data?: { id: string }[] };
+    const ids = (data.data ?? [])
+      .map((m) => m.id)
+      .filter(
+        (id) =>
+          !/whisper|tts|guard|embed|moderation|audio|image|vision-preview|safeguard|orpheus/i.test(
+            id
+          )
+      );
+    if (ids.length === 0) return null;
+    const preferred =
+      ids.find((id) => /gpt-oss-120b|llama-4|llama-3\.3-70b|qwen/i.test(id)) ||
+      ids.find((id) => /llama|gpt|gemma|deepseek|mistral/i.test(id)) ||
+      ids[0];
+    return preferred ?? null;
+  } catch {
+    return null;
+  }
+}
+
 async function callOpenAICompatible(
   config: AIConfig,
   item: MarketplaceItem,
@@ -320,7 +347,7 @@ async function callOpenAICompatible(
       ? (config.customBaseUrl || PROVIDER_DEFAULTS.custom.baseUrl).replace(/\/+$/, '')
       : PROVIDER_DEFAULTS[config.provider].baseUrl;
 
-  const model = config.model || PROVIDER_DEFAULTS[config.provider].defaultModel;
+  let model = config.model || PROVIDER_DEFAULTS[config.provider].defaultModel;
 
   const historyMessages = session.messages
     .filter((m) => m.sender !== 'system')
@@ -341,13 +368,10 @@ async function callOpenAICompatible(
     headers['X-Title'] = 'Baraholka PRO';
   }
 
-  const res = await fetch(`${baseUrl}/chat/completions`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({
-      model,
+  const sendReq = async (targetModel: string, useJsonFormat: boolean) => {
+    const body: Record<string, unknown> = {
+      model: targetModel,
       temperature: 0.75,
-      response_format: { type: 'json_object' },
       messages: [
         {
           role: 'system',
@@ -356,8 +380,35 @@ async function callOpenAICompatible(
         ...historyMessages,
         { role: 'user', content: userText },
       ],
-    }),
-  });
+    };
+    if (useJsonFormat) {
+      body.response_format = { type: 'json_object' };
+    }
+    return fetch(`${baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+    });
+  };
+
+  let res = await sendReq(model, true);
+
+  // If model_not_found / 404, auto-discover an available chat model and retry
+  if (res.status === 404 || res.status === 400) {
+    const errText = await res.text().catch(() => '');
+    if (/model_not_found|does not exist|not found/i.test(errText)) {
+      const discovered = await discoverChatModel(baseUrl, headers);
+      if (discovered && discovered !== model) {
+        model = discovered;
+        saveAIConfig({ ...config, model: discovered });
+        res = await sendReq(model, true);
+      }
+    } else if (/response_format|json_object/i.test(errText)) {
+      res = await sendReq(model, false);
+    } else {
+      throw new Error(`${res.status} ${errText.slice(0, 180) || res.statusText}`);
+    }
+  }
 
   if (!res.ok) {
     const errBody = await res.text().catch(() => '');
