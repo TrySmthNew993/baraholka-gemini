@@ -1,0 +1,470 @@
+import type { MarketplaceItem } from '../../types/game';
+
+export const REAL_ESTATE_ITEMS: MarketplaceItem[] = [
+  // ================= BUDGET (2) =================
+  {
+    id: 'khrushchovka-1k',
+    title: {
+      uk: '1-к Хрущовка 31 м² • «Під ваш дизайнерський ремонт»',
+      en: '1-Bed Soviet Flat 31m² • "Fixer-Upper Dream"',
+    },
+    category: 'real_estate',
+    itemClass: 'budget',
+    tier: 3,
+    priceUah: 1350000,
+    minPriceUah: 1120000,
+    stealPriceUah: 1175000,
+    condition: 'fair',
+    location: { uk: 'Київ, Нивки', en: 'Kyiv, Nyvky' },
+    postedAt: { uk: '1 год тому', en: '1 hr ago' },
+    views: 490,
+    tags: ['negotiable', 'pickup_only'],
+    description: {
+      uk: 'Зелений тихий двір, 10 хвилин пішки до метро! Стан — житловий, «бабусин вінтаж»: шпалери в квіточку, чавунна ванна і вікна, що бачили Брежнєва. Без комісії рієлтора!',
+      en: 'Quiet green courtyard, 10 min walk to metro! Condition is "grandma vintage": floral wallpaper, cast-iron tub, and windows from 1972. Zero realtor fee!',
+    },
+    clueHint: {
+      uk: 'Обов’язково перевірте реєстр та ЖКГ — у старих квартирах часто висять борги або старі труби!',
+      en: 'Always check registry & utility bills — old flats often carry unpaid heating arrears!',
+    },
+    image: './images/items/khrushchovka-1k.jpg',
+    seller: {
+      name: { uk: 'Родина Коваленків', en: 'Kovalenko Family' },
+      avatarColor: '#b45309',
+      initials: 'РК',
+      rating: 4.8,
+      dealsCount: 2,
+      memberSince: '2023',
+      responseSpeed: { uk: 'Відповідає за 10 хв', en: 'Replies in 10 min' },
+      personality: 'parent',
+      badge: { uk: 'Без комісії', en: 'No agent fee' },
+      initialPatience: 75,
+    },
+    bonusGiftName: { uk: 'оформлення у нотаріуса за рахунок продавця', en: 'seller pays all notary closing fees' },
+    startNodeId: 'start',
+    dialogue: {
+      start: {
+        id: 'start',
+        sellerMessage: {
+          uk: 'Добрий день! Квартира вільна, документи на спадщину готові. Вже приходив прораб — казав, стіни рівні!',
+          en: 'Hello! The flat is vacant, inheritance paperwork is ready. A contractor looked and said the walls are solid!',
+        },
+        allowOffer: true,
+        choices: [
+          {
+            id: 'khrush-open',
+            tone: 'detective',
+            label: { uk: 'Порахувати капремонт і заміну проводки', en: 'Factor in full gut renovation & rewiring' },
+            playerMessage: {
+              uk: 'Локація супер, але тут повний демонтаж, заміна проводки і труб — це ще ~400 тис. грн зверху. Скільки готові скинути на старті?',
+              en: 'Great location, though full gutting, rewiring, and plumbing will cost €9k+ on top. How much room on price?',
+            },
+            nextNodeId: 'open',
+            patienceDelta: 5,
+            priceDeltaPct: -7,
+          },
+        ],
+      },
+      open: {
+        id: 'open',
+        sellerMessage: {
+          uk: 'Розуміємо, ремонт зараз недешевий... На старті 7% скинемо, але давайте перевіряти документи і торгуватись далі.',
+          en: 'We get it, renovations aren’t cheap... Knocking 7% off to start, check the registry and let’s keep talking.',
+        },
+        allowOffer: true,
+      },
+    },
+  },
+
+  {
+    id: 'smart-studio',
+    title: {
+      uk: 'Смарт-студія 18 м² біля метро • «Усе під рукою»',
+      en: 'Smart Studio 18m² Near Metro • "Cozy Micro-Loft"',
+    },
+    category: 'real_estate',
+    itemClass: 'budget',
+    tier: 3,
+    priceUah: 1180000,
+    minPriceUah: 970000,
+    stealPriceUah: 1020000,
+    condition: 'like_new',
+    location: { uk: 'Київ, Деміївська', en: 'Kyiv, Demiivska' },
+    postedAt: { uk: '3 год тому', en: '3 hrs ago' },
+    views: 365,
+    tags: ['urgent', 'negotiable'],
+    description: {
+      uk: 'Свіжий ремонт! Можна смажити яєчню, не встаючи з дивана, і одночасно заряджати ноутбук! Ідеально під здачу в оренду за 12 000 грн/міс. Продаю терміново, бо виїжджаю.',
+      en: 'Freshly renovated! You can flip eggs without getting off the sofa! Ideal rental unit. Urgent sale because I’m relocating.',
+    },
+    clueHint: {
+      uk: 'Часто смарт-квартири продають як «нежитловий фонд / апартаменти» з подвійним тарифом на світло — перевірте реєстр!',
+      en: 'Micro-studios are often zoned as commercial units with double utility rates — check registry!',
+    },
+    image: './images/items/smart-studio.jpg',
+    seller: {
+      name: { uk: 'Віка Інвестор', en: 'Vika Investor' },
+      avatarColor: '#9333ea',
+      initials: 'ВІ',
+      rating: 4.5,
+      dealsCount: 8,
+      memberSince: '2021',
+      responseSpeed: { uk: 'Відповідає за 3 хв', en: 'Replies in 3 min' },
+      personality: 'reseller',
+      badge: { uk: 'Під оренду', en: 'Rental yield' },
+      initialPatience: 70,
+    },
+    bonusGiftName: { uk: 'вся побутова техніка і телевізор у комплекті', en: 'all appliances and Smart TV included' },
+    customFindings: [
+      {
+        id: 'smart-commercial',
+        severity: 'major',
+        title: { uk: 'Реєстр: Нежитловий фонд (тариф на світло ×2, нема прописки)', en: 'Registry: Commercial Zoning (Double electric rate, no residency)' },
+        detail: { uk: 'За документами це «творча майстерня», а не квартира.', en: 'Legally registered as an "art studio", not residential.' },
+        leveragePct: 15,
+        confrontMessage: { uk: 'Віка, в реєстрі це нежитловий фонд — комерційний тариф на електрику! Чому в оголошенні написано «квартира»?', en: 'Vika, the registry lists this as commercial zoning with double electricity rates! Why list it as a flat?' },
+        sellerReaction: { uk: 'Ой, ну зараз усі так здають під оренду! Але ок, за нежитловий фонд скину 15%, тільки забирай!', en: 'Everyone rents them out anyway! Fine, 15% off for the commercial zoning!' },
+      },
+      {
+        id: 'smart-clean',
+        severity: 'clean',
+        title: { uk: 'Реєстр: Повноцінний житловий фонд, 0 боргів', en: 'Registry: Full residential title, zero debts' },
+        detail: { uk: 'Документи в ідеалі, тариф звичайний.', en: 'Title is clean residential, normal utility rates.' },
+        leveragePct: 5,
+        confrontMessage: { uk: 'Перевірив реєстр — реально житловий фонд! Але 18 метрів це тіснувато — зробите знижку за швидку угоду?', en: 'Checked registry — clean residential! Still, 18m² is tiny — any discount for a fast cash close?' },
+        sellerReaction: { uk: 'Зате прибирати 5 хвилин! 😄 Окей, за швидкість трохи скину.', en: 'Takes 5 minutes to clean though! 😄 Fine, small speed discount.' },
+      },
+    ],
+    startNodeId: 'start',
+    dialogue: {
+      start: {
+        id: 'start',
+        sellerMessage: {
+          uk: 'Привіт! Студія крута, орендарі в чергу стають. Залишаю навіть холодильник і бойлер!',
+          en: 'Hey! Super cute studio, tenants line up for it. Even leaving the fridge and water heater!',
+        },
+        allowOffer: true,
+        choices: [
+          {
+            id: 'smart-open',
+            tone: 'funny',
+            label: { uk: 'Пожартувати про «смажити яйця з дивана»', en: 'Joke about flipping eggs from the sofa' },
+            playerMessage: {
+              uk: 'Геніальне планування! Але за 18 квадратів ціна кусається — скільки скинете для швидкої угоди?',
+              en: 'Genius layout! Though per square meter it’s steep — how much off for a fast close?',
+            },
+            nextNodeId: 'open',
+            patienceDelta: 10,
+            priceDeltaPct: -6,
+          },
+        ],
+      },
+      open: {
+        id: 'open',
+        sellerMessage: {
+          uk: 'Зате комуналка копійчана! 6% скину вже, а ти перевіряй реєстр і пропонуй свою цифру.',
+          en: 'Tiny utility bills though! Knocked 6% off already, check the registry and throw me an offer.',
+        },
+        allowOffer: true,
+      },
+    },
+  },
+
+  // ================= MID-RANGE (2) =================
+  {
+    id: 'comfort-2k',
+    title: {
+      uk: '2-к у новому ЖК Комфорт+ • 64 м², тепла підлога',
+      en: '2-Bed Modern Comfort Condo • 64m², Heated Floors',
+    },
+    category: 'real_estate',
+    itemClass: 'mid',
+    tier: 3,
+    priceUah: 3450000,
+    minPriceUah: 2950000,
+    stealPriceUah: 3060000,
+    condition: 'like_new',
+    location: { uk: 'Львів, Сихів (Новий ЖК)', en: 'Lviv, New Complex' },
+    postedAt: { uk: '2 год тому', en: '2 hrs ago' },
+    views: 410,
+    tags: ['negotiable', 'pickup_only'],
+    description: {
+      uk: 'Простора двокімнатна з індивідуальним газовим опаленням, панорамним балконом і теплою підлогою у ванній. Закритий двір без авто. Залишається вбудована кухня Bosch.',
+      en: 'Spacious 2-bedroom with individual gas heating, panoramic balcony, and heated bathroom floors. Gated car-free courtyard. Built-in Bosch kitchen stays.',
+    },
+    clueHint: {
+      uk: 'Пропозиція «живих грошей без іпотеки» у середньому сегменті працює найкраще!',
+      en: 'Offering all-cash with zero bank mortgage delays works wonders in mid-range real estate!',
+    },
+    image: './images/items/comfort-2k.jpg',
+    seller: {
+      name: { uk: 'Оксана Нова', en: 'Oksana Nova' },
+      avatarColor: '#059669',
+      initials: 'ОН',
+      rating: 5.0,
+      dealsCount: 4,
+      memberSince: '2022',
+      responseSpeed: { uk: 'Відповідає за 5 хв', en: 'Replies in 5 min' },
+      personality: 'parent',
+      badge: { uk: 'Новий ЖК', en: 'Modern Build' },
+      initialPatience: 80,
+    },
+    bonusGiftName: { uk: 'паркомісце в підземному паркінгу зі знижкою 50% або комора на поверсі', en: 'a private storage locker on the floor' },
+    startNodeId: 'start',
+    dialogue: {
+      start: {
+        id: 'start',
+        sellerMessage: {
+          uk: 'Добрий день! Квартира дуже світла і тепла, робили ремонт для себе. Можемо показати сьогодні ввечері.',
+          en: 'Hello! Very bright and warm flat, renovated for ourselves. Happy to show it tonight.',
+        },
+        allowOffer: true,
+        choices: [
+          {
+            id: 'comfort-open',
+            tone: 'fast',
+            label: { uk: 'Запропонувати кеш без єОселі/іпотеки зі знижкою', en: 'Pitch fast cash close with zero bank delays' },
+            playerMessage: {
+              uk: 'Добрий день! У нас повна сума на руках без банківських черг — готові на завдаток завтра, якщо обговоримо приємну знижку.',
+              en: 'Hi! Full cash ready with zero mortgage delays — ready for deposit tomorrow if we can agree on a nice discount.',
+            },
+            nextNodeId: 'open',
+            patienceDelta: 12,
+            priceDeltaPct: -6,
+          },
+        ],
+      },
+      open: {
+        id: 'open',
+        sellerMessage: {
+          uk: 'Живі гроші без банківської тяганини — це великий плюс! 6% уже можу скинути, що скажете по документах і ціні?',
+          en: 'Cash without bank red tape is huge! Already knocking 6% off — check the registry and make your move.',
+        },
+        allowOffer: true,
+      },
+    },
+  },
+
+  {
+    id: 'stalinka-center',
+    title: {
+      uk: 'Сталінка в центрі 78 м² • Стелі 3.2 м, 5 поверх',
+      en: 'Historic Center Flat 78m² • 3.2m Ceilings, 5th Floor',
+    },
+    category: 'real_estate',
+    itemClass: 'mid',
+    tier: 4,
+    priceUah: 4600000,
+    minPriceUah: 3850000,
+    stealPriceUah: 4000000,
+    condition: 'good',
+    location: { uk: 'Київ, Золоті Ворота', en: 'Kyiv, Golden Gate' },
+    postedAt: { uk: '5 год тому', en: '5 hrs ago' },
+    views: 530,
+    tags: ['negotiable', 'pickup_only'],
+    description: {
+      uk: 'Товсті цегляні стіни, дубовий паркет ялинкою, балкон із видом на старий центр! Але 5-й поверх без ліфта (фітнес щодня безкоштовно) і дах востаннє латали у 2016.',
+      en: 'Thick brick walls, herringbone oak parquet, historic balcony! Catch: 5th floor walk-up (free daily cardio) and roof was last patched in 2016.',
+    },
+    clueHint: {
+      uk: '5-й поверх без ліфта + старий дах у Сталінці — ідеальні аргументи для збиття ціни на 12–15%!',
+      en: '5th-floor walk-up + aging roof = massive 12–15% bargaining leverage!',
+    },
+    image: './images/items/stalinka-center.jpg',
+    seller: {
+      name: { uk: 'Професор Іван', en: 'Professor Ivan' },
+      avatarColor: '#78350f',
+      initials: 'ПІ',
+      rating: 4.9,
+      dealsCount: 3,
+      memberSince: '2020',
+      responseSpeed: { uk: 'Відповідає за 15 хв', en: 'Replies in 15 min' },
+      personality: 'grandma',
+      badge: { uk: 'Історичний центр', en: 'Historic Core' },
+      initialPatience: 80,
+    },
+    bonusGiftName: { uk: 'антикварна книжкова шафа з масиву дуба', en: 'an antique solid-oak bookcase' },
+    startNodeId: 'start',
+    dialogue: {
+      start: {
+        id: 'start',
+        sellerMessage: {
+          uk: 'Вітаю! Це квартира з душею і столітньою історією. Стелі 3.2 метра — дихається вільно!',
+          en: 'Greetings! This flat has soul and history. 3.2m ceilings — feels like a gallery!',
+        },
+        allowOffer: true,
+        choices: [
+          {
+            id: 'stalinka-open',
+            tone: 'detective',
+            label: { uk: 'Згадати 5 поверх без ліфта і перевірку даху', en: 'Bring up 5th-floor walk-up & roof condition' },
+            playerMessage: {
+              uk: 'Архітектура неймовірна! Але 5-й поверх без ліфта і можливі питання по даху сильно звужують коло покупців. Чи готові до серйозного торгу?',
+              en: 'Stunning architecture! Though 5th-floor walk-up and roof maintenance scare off most buyers. Open to serious negotiation?',
+            },
+            nextNodeId: 'open',
+            patienceDelta: 0,
+            priceDeltaPct: -8,
+          },
+        ],
+      },
+      open: {
+        id: 'open',
+        sellerMessage: {
+          uk: 'Ваша правда, не кожен готовий підніматись пішки на 5-й. Уже скинув 8%, можемо обговорювати далі.',
+          en: 'Fair point, not everyone loves 5 flights of stairs. Knocked 8% off already, let’s continue.',
+        },
+        allowOffer: true,
+      },
+    },
+  },
+
+  // ================= LUXURY (2) =================
+  {
+    id: 'pechersk-penthouse',
+    title: {
+      uk: 'Дворівневий Пентхаус 185 м² на Печерську • Тераса',
+      en: '2-Level Penthouse 185m² • Private Terrace & View',
+    },
+    category: 'real_estate',
+    itemClass: 'luxury',
+    tier: 4,
+    priceUah: 14500000,
+    minPriceUah: 11800000,
+    stealPriceUah: 12400000,
+    condition: 'like_new',
+    location: { uk: 'Київ, Печерськ', en: 'Kyiv, Pechersk' },
+    postedAt: { uk: '4 год тому', en: '4 hrs ago' },
+    views: 890,
+    tags: ['negotiable', 'pickup_only'],
+    description: {
+      uk: 'Панорамні вікна на весь Київ, власна тераса 40 м² з зоною BBQ, розумний дім KNX, два паркомісця. Ремонт обійшовся дорожче, ніж пів будинку!',
+      en: 'Floor-to-ceiling city views, 40m² private BBQ terrace, KNX smart home, 2 underground parking spots. Renovation cost a fortune!',
+    },
+    clueHint: {
+      uk: 'На таких чеках навіть 10–15% знижки — це ціла квартира! Перевірте податки та комуналку в реєстрі.',
+      en: 'At this price point even 10–15% off is a fortune! Check registry & HOA costs.',
+    },
+    image: './images/items/pechersk-penthouse.jpg',
+    seller: {
+      name: { uk: 'Вікторія Estate', en: 'Victoria Estate' },
+      avatarColor: '#0f172a',
+      initials: 'ВЕ',
+      rating: 4.9,
+      dealsCount: 25,
+      memberSince: '2018',
+      responseSpeed: { uk: 'Відповідає за 5 хв', en: 'Replies in 5 min' },
+      personality: 'hipster',
+      badge: { uk: 'Luxury Realty', en: 'Luxury Realty' },
+      initialPatience: 70,
+    },
+    bonusGiftName: { uk: '2 місця в підземному паркінгу + винний холодильник', en: '2 underground parking spots + wine cellar' },
+    startNodeId: 'start',
+    dialogue: {
+      start: {
+        id: 'start',
+        sellerMessage: {
+          uk: 'Вітаю! Пентхаус вільний для перегляду. Заходи на терасі тут просто неймовірні 🌆',
+          en: 'Welcome! Penthouse is available for private viewing. Sunsets from the terrace are unreal 🌆',
+        },
+        allowOffer: true,
+        choices: [
+          {
+            id: 'pent-open',
+            tone: 'polite',
+            label: { uk: 'Запропонувати серйозну розмову про торг і паркомісця', en: 'Discuss serious pricing & parking spots' },
+            playerMessage: {
+              uk: 'Добрий день! Клієнт готовий купувати преміум-об’єкт за кеш, але хоче розуміти реальну нижню межу ціни з урахуванням податків.',
+              en: 'Hello! My client is ready for an all-cash luxury closing, looking for your realistic floor including transfer taxes.',
+            },
+            nextNodeId: 'open',
+            patienceDelta: 5,
+            priceDeltaPct: -7,
+          },
+        ],
+      },
+      open: {
+        id: 'open',
+        sellerMessage: {
+          uk: 'У преміум-сегменті 7% на старті — хороший крок назустріч. Перевіряйте реєстр і називайте пропозицію!',
+          en: 'In luxury realty 7% off the bat is a strong start. Run your registry check and pitch an offer!',
+        },
+        allowOffer: true,
+      },
+    },
+  },
+
+  {
+    id: 'loft-apartments',
+    title: {
+      uk: 'Дизайнерські Loft-апартаменти 110 м² • Усе залишається',
+      en: 'Designer Loft Apartments 110m² • Turnkey Furnished',
+    },
+    category: 'real_estate',
+    itemClass: 'luxury',
+    tier: 4,
+    priceUah: 8900000,
+    minPriceUah: 7400000,
+    stealPriceUah: 7750000,
+    condition: 'like_new',
+    location: { uk: 'Київ, Поділ', en: 'Kyiv, Podil' },
+    postedAt: { uk: '6 год тому', en: '6 hrs ago' },
+    views: 615,
+    tags: ['urgent', 'negotiable'],
+    description: {
+      uk: 'Справжній індустріальний лофт у відреставрованій будівлі на Подолі: цегла, бетон, камін на біопаливі, техніка Miele. Залишаємо все до останньої ложки і кавомашини!',
+      en: 'Authentic industrial loft in a restored Podil building: exposed brick, concrete, bio-fireplace, Miele appliances. Everything stays down to the espresso machine!',
+    },
+    clueHint: {
+      uk: 'Продають терміново — перевірте документи в реєстрі та поторгуйтесь за швидку угоду!',
+      en: 'Urgent relocation sale — check registry and push for fast-close discount!',
+    },
+    image: './images/items/loft-apartments.jpg',
+    seller: {
+      name: { uk: 'Артем Архітектор', en: 'Artem Architect' },
+      avatarColor: '#3f3f46',
+      initials: 'АА',
+      rating: 5.0,
+      dealsCount: 7,
+      memberSince: '2020',
+      responseSpeed: { uk: 'Відповідає за 5 хв', en: 'Replies in 5 min' },
+      personality: 'hipster',
+      badge: { uk: 'Дизайнерське', en: 'Architectural' },
+      initialPatience: 75,
+    },
+    bonusGiftName: { uk: 'кавомашина Jura та картина сучасного митця', en: 'Jura espresso machine & contemporary art piece' },
+    startNodeId: 'start',
+    dialogue: {
+      start: {
+        id: 'start',
+        sellerMessage: {
+          uk: 'Привіт! Лофт робив для себе, кожна деталь продумана. Але релокейт — треба продати цього місяця.',
+          en: 'Hey! Designed this loft for myself, every detail curated. Relocating though — need it sold this month.',
+        },
+        allowOffer: true,
+        choices: [
+          {
+            id: 'loft-open',
+            tone: 'fast',
+            label: { uk: 'Похвалити дизайн і зіграти на терміновості релокейту', en: 'Praise design & leverage relocation deadline' },
+            playerMessage: {
+              uk: 'Неймовірний смак! Якщо виліт уже скоро, ми можемо закрити угоду за 5 днів, але хочемо хорошу знижку.',
+              en: 'Incredible taste! Since your flight is coming up, we can close in 5 days for a strong discount.',
+            },
+            nextNodeId: 'open',
+            patienceDelta: 10,
+            priceDeltaPct: -8,
+          },
+        ],
+      },
+      open: {
+        id: 'open',
+        sellerMessage: {
+          uk: '5 днів на угоду звучить як порятунок! Вже -8% даю, далі слово за вами.',
+          en: '5-day closing sounds like a lifesaver! Already giving -8%, your move.',
+        },
+        allowOffer: true,
+      },
+    },
+  },
+];
