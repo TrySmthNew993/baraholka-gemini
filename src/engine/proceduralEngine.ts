@@ -446,6 +446,20 @@ const PERSONALITY_REACTIONS: Record<
       en: 'Top-tier irony! Shaving a couple more percent off for the joke ✨',
     },
   },
+  aggressive: {
+    polite: {
+      uk: 'Та не треба мені тут солодких розмов! По ділу кажи: береш чи ні? Трохи скину, але не наглій.',
+      en: 'Save the sweet talk! Get to the point: buying or not? I’ll knock a tiny bit off, don’t push it.',
+    },
+    bold: {
+      uk: 'Ого, зухвалий знайшовся! Ще одне таке слово — і полетиш у ЧС. Але гаразд, крайній раз трохи посунусь.',
+      en: 'Oh, we’ve got a tough guy! One more crack like that and you’re blocked. Fine, last small drop.',
+    },
+    funny: {
+      uk: 'Тобі тут цирк чи барахолка?! Хоча... ладно, трохи розсмішив, скину пару відсотків.',
+      en: 'Is this a circus or a marketplace?! Okay... fine, kind of funny, knocking a tiny bit off.',
+    },
+  },
 };
 
 export function getSellerReactionText(

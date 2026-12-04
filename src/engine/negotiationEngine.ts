@@ -73,6 +73,10 @@ const BLOCK_MESSAGES: Record<SellerPersonality, LocalizedText> = {
     uk: 'Сорі, але цей вайб занадто токсичний. Краще залишу собі в колекцію.',
     en: 'Sorry, this energy is way too toxic. I’ll just keep it in my archive.',
   },
+  aggressive: {
+    uk: 'Ти кого лічиш, розумник?! Іди нафіг з такими пропозиціями, не пиши сюди більше! ЧС!',
+    en: 'Who do you think you’re talking to?! Get lost with that nonsense, blocked!',
+  },
 };
 
 const SNATCHED_MESSAGES: Record<SellerPersonality, LocalizedText> = {
@@ -108,6 +112,10 @@ const SNATCHED_MESSAGES: Record<SellerPersonality, LocalizedText> = {
     uk: 'Сорі, знайомий щойно перехопив. Хто перший — того й річ.',
     en: 'Sorry, a friend just claimed it. First come, first served.',
   },
+  aggressive: {
+    uk: 'Поки ти тут м’явся і торгувався, нормальний пацан приїхав і мовчки забрав. Гуляй!',
+    en: 'While you were whining about the price, a real buyer came and paid cash. Beat it!',
+  },
 };
 
 const ACCEPT_MESSAGES: Record<SellerPersonality, LocalizedText> = {
@@ -142,6 +150,10 @@ const ACCEPT_MESSAGES: Record<SellerPersonality, LocalizedText> = {
   hipster: {
     uk: 'По руках. Головне, щоб річ жила далі, а не припадала пилом.',
     en: 'You got it. All that matters is that it gets a second life.',
+  },
+  aggressive: {
+    uk: 'Добре, забирай, тільки без зайвих питань на пошті й оглядів по дві години!',
+    en: 'Fine, take it, just don’t waste two hours inspecting every millimeter!',
   },
 };
 

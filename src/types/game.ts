@@ -37,7 +37,8 @@ export type SellerPersonality =
   | 'tired'
   | 'weirdo'
   | 'parent'
-  | 'hipster';
+  | 'hipster'
+  | 'aggressive';
 
 export type OutcomeType =
   | 'steal'

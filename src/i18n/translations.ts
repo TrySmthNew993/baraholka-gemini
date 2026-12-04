@@ -102,6 +102,7 @@ export const UI = {
     weirdo: { uk: 'Ексцентрик', en: 'Eccentric' },
     parent: { uk: 'Сімейний', en: 'Busy Parent' },
     hipster: { uk: 'Естет', en: 'Hipster' },
+    aggressive: { uk: 'Агресивний', en: 'Aggressive' },
   } as Record<SellerPersonality, LocalizedText>,
   tones: {
     polite: { uk: 'Ввічливо', en: 'Polite' },

@@ -8,6 +8,8 @@ import { FASHION_ITEMS } from './fashion';
 import { HOBBY_ITEMS } from './hobby';
 import { VINTAGE_ITEMS } from './vintage';
 import { EVERYDAY_EXTRA_ITEMS } from './everydayExtra';
+import { GENUINE_EXTRA_ITEMS } from './genuineExtra';
+import { SCAMMERS_EXTRA_ITEMS } from './scammersExtra';
 
 function inferTier(item: MarketplaceItem): ItemTier {
   if (item.tier) return item.tier;
@@ -35,12 +37,12 @@ function interleave(...groups: MarketplaceItem[][]): MarketplaceItem[] {
 }
 
 const RAW_ITEMS = interleave(
-  CARS_ITEMS,
-  REAL_ESTATE_ITEMS,
-  [...ELECTRONICS_ITEMS, ...ELECTRONICS_EXTRA_ITEMS],
-  [...HOME_ITEMS, ...EVERYDAY_EXTRA_ITEMS.filter((i) => i.category === 'home')],
-  [...FASHION_ITEMS, ...EVERYDAY_EXTRA_ITEMS.filter((i) => i.category === 'fashion')],
-  [...HOBBY_ITEMS, ...EVERYDAY_EXTRA_ITEMS.filter((i) => i.category === 'hobby')],
+  [...CARS_ITEMS, ...GENUINE_EXTRA_ITEMS.filter((i) => i.category === 'cars'), ...SCAMMERS_EXTRA_ITEMS.filter((i) => i.category === 'cars')],
+  [...REAL_ESTATE_ITEMS, ...GENUINE_EXTRA_ITEMS.filter((i) => i.category === 'real_estate'), ...SCAMMERS_EXTRA_ITEMS.filter((i) => i.category === 'real_estate')],
+  [...ELECTRONICS_ITEMS, ...ELECTRONICS_EXTRA_ITEMS, ...GENUINE_EXTRA_ITEMS.filter((i) => i.category === 'electronics'), ...SCAMMERS_EXTRA_ITEMS.filter((i) => i.category === 'electronics')],
+  [...HOME_ITEMS, ...EVERYDAY_EXTRA_ITEMS.filter((i) => i.category === 'home'), ...GENUINE_EXTRA_ITEMS.filter((i) => i.category === 'home'), ...SCAMMERS_EXTRA_ITEMS.filter((i) => i.category === 'home')],
+  [...FASHION_ITEMS, ...EVERYDAY_EXTRA_ITEMS.filter((i) => i.category === 'fashion'), ...SCAMMERS_EXTRA_ITEMS.filter((i) => i.category === 'fashion')],
+  [...HOBBY_ITEMS, ...EVERYDAY_EXTRA_ITEMS.filter((i) => i.category === 'hobby'), ...GENUINE_EXTRA_ITEMS.filter((i) => i.category === 'hobby')],
   VINTAGE_ITEMS
 );
 
