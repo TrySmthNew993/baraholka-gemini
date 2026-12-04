@@ -6,11 +6,16 @@ import {
   Globe,
   KeyRound,
   Lock,
+  MessageSquareWarning,
   RotateCcw,
   Sparkles,
   Trophy,
   Wallet,
 } from 'lucide-react';
+import {
+  getPostSaleQuestionChance,
+  setPostSaleQuestionChance,
+} from '../engine/sellingEngine';
 import {
   type AIConfig,
   type AIProviderId,
@@ -73,6 +78,14 @@ export function ProfileView({
 
   const [aiConfigInput, setAiConfigInput] = useState<AIConfig>(() => getSavedAIConfig());
   const [keySavedFlash, setKeySavedFlash] = useState(false);
+  const [postSaleChance, setPostSaleChance] = useState<number>(() =>
+    getPostSaleQuestionChance()
+  );
+
+  const handleChanceChange = (val: number) => {
+    const saved = setPostSaleQuestionChance(val);
+    setPostSaleChance(saved);
+  };
 
   const handleSaveApiKey = () => {
     saveAIConfig({
@@ -368,6 +381,57 @@ export function ProfileView({
                   € Euro (EUR)
                 </button>
               </div>
+            </div>
+
+            <div className="pt-2 border-t border-slate-100 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[13px] font-semibold text-slate-800 flex items-center gap-1.5">
+                  <MessageSquareWarning className="w-4 h-4 text-amber-500 shrink-0" />
+                  <span>
+                    {lang === 'uk'
+                      ? 'Шанс питань після продажу'
+                      : 'Post-sale question chance'}
+                  </span>
+                </span>
+                <span className="text-[13px] font-black text-[#002f34] bg-teal-50 px-2 py-0.5 rounded-lg border border-teal-200">
+                  {postSaleChance}%
+                </span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={5}
+                value={postSaleChance}
+                onChange={(e) => handleChanceChange(Number(e.target.value))}
+                aria-label={
+                  lang === 'uk'
+                    ? 'Шанс питань після продажу'
+                    : 'Post-sale question chance'
+                }
+                className="w-full accent-[#002f34] cursor-pointer"
+              />
+              <div className="grid grid-cols-4 gap-1.5">
+                {[0, 25, 60, 100].map((pct) => (
+                  <button
+                    key={pct}
+                    type="button"
+                    onClick={() => handleChanceChange(pct)}
+                    className={`py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
+                      postSaleChance === pct
+                        ? 'bg-[#002f34] text-white border-[#002f34]'
+                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    {pct}%
+                  </button>
+                ))}
+              </div>
+              <p className="text-[11px] text-slate-500 leading-snug">
+                {lang === 'uk'
+                  ? 'Ймовірність, що покупець проблемного лоту (коли дефект приховано) напише вам з претензією після угоди.'
+                  : 'Chance that a buyer of a flawed item (if hidden) messages you after the deal with questions.'}
+              </p>
             </div>
           </div>
         </section>

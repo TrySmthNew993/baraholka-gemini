@@ -10,6 +10,14 @@ import {
   runInspectionOnSession,
 } from './negotiationEngine';
 import { buildDynamicChoices } from './proceduralEngine';
+import {
+  applyPostSaleAction,
+  applySellerAction,
+  createBuyerSession,
+  getPostSaleQuestionChance,
+  setPostSaleQuestionChance,
+} from './sellingEngine';
+import { READY_TO_SELL_ITEMS } from '../data/sellCatalog';
 import { formatPrice, uahToCurrency, currencyToUah } from '../utils/currency';
 import type { OutcomeType } from '../types/game';
 
@@ -124,5 +132,43 @@ describe('Procedural multi-stage engine, inspections & Career mode', () => {
     expect(formatPrice(4500, 'EUR')).toBe('€100');
     expect(uahToCurrency(4500, 'EUR')).toBe(100);
     expect(currencyToUah(100, 'EUR')).toBe(4500);
+  });
+});
+
+describe('Selling engine & configurable post-sale chance', () => {
+  it('respects setPostSaleQuestionChance (100% triggers questioning, 0% skips) and resolves via applyPostSaleAction', () => {
+    const sketchyItem = READY_TO_SELL_ITEMS.find((i) => i.legality === 'gray_sketchy');
+    expect(sketchyItem).toBeDefined();
+
+    setPostSaleQuestionChance(100);
+    expect(getPostSaleQuestionChance()).toBe(100);
+
+    // Retry createBuyerSession until a student/whale buyer who won't bust on accept_offer
+    let session = createBuyerSession(sketchyItem!, sketchyItem!.marketValueUah, false, 'UAH');
+    // Force low detectChance path by using a student session if random rolled detective
+    if (session.buyerType === 'detective') {
+      session = { ...session, buyerType: 'student' };
+    }
+
+    // With 100% chance, dishonest gray_sketchy sale may either bust (4% * 0.4 = 1.6%) or sell with questioning
+    let soldSession = applySellerAction(session, sketchyItem!, 'accept_offer', 'UAH');
+    if (soldSession.status === 'busted') {
+      soldSession = applySellerAction(session, sketchyItem!, 'accept_offer', 'UAH');
+    }
+    expect(soldSession.status).toBe('sold');
+    expect(soldSession.postSaleState).toBe('questioning');
+
+    const resolved = applyPostSaleAction(soldSession, 'partial_refund', 'UAH');
+    expect(resolved.postSaleState).toBe('resolved');
+    expect(resolved.profitUah).toBeLessThan(soldSession.profitUah!);
+
+    setPostSaleQuestionChance(0);
+    expect(getPostSaleQuestionChance()).toBe(0);
+    let cleanSession = applySellerAction(session, sketchyItem!, 'accept_offer', 'UAH');
+    if (cleanSession.status === 'busted') {
+      cleanSession = applySellerAction(session, sketchyItem!, 'accept_offer', 'UAH');
+    }
+    expect(cleanSession.status).toBe('sold');
+    expect(cleanSession.postSaleState).toBe('none');
   });
 });

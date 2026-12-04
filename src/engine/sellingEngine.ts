@@ -7,6 +7,39 @@ import type {
 } from '../types/game';
 import { formatPrice } from '../utils/currency';
 
+const POST_SALE_CHANCE_KEY = 'baraholka_post_sale_chance_v1';
+let memoryPostSaleChance = 62;
+
+export function getPostSaleQuestionChance(): number {
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const raw = window.localStorage.getItem(POST_SALE_CHANCE_KEY);
+      if (raw !== null) {
+        const parsed = Number(raw);
+        if (!Number.isNaN(parsed)) {
+          return Math.max(0, Math.min(100, Math.round(parsed)));
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
+  return memoryPostSaleChance;
+}
+
+export function setPostSaleQuestionChance(pct: number): number {
+  const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+  memoryPostSaleChance = clamped;
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      window.localStorage.setItem(POST_SALE_CHANCE_KEY, String(clamped));
+    } catch {
+      // ignore storage errors
+    }
+  }
+  return clamped;
+}
+
 function nowTime(): string {
   const d = new Date();
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
@@ -228,11 +261,11 @@ export function applySellerAction(
       'Awesome, payment sent! Thanks for the fast deal! 🎉'
     );
 
-    // If item has hidden problems (gray_sketchy & not honest), 62% chance buyer writes back later with questions!
+    // If item has hidden problems (gray_sketchy & not honest), configurable chance buyer writes back later with questions!
     const willQuestionLater =
       item.legality === 'gray_sketchy' &&
       !session.honestListing &&
-      Math.random() < 0.62;
+      Math.random() < getPostSaleQuestionChance() / 100;
 
     const extraMessages: ChatMessage[] = [pMsg, bMsg];
     if (willQuestionLater) {

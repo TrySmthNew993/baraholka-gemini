@@ -12,6 +12,7 @@ import type {
 } from '../types/game';
 import { UAH_PER_EUR } from '../utils/currency';
 import { clampPatience } from './negotiationEngine';
+import { getPostSaleQuestionChance } from './sellingEngine';
 
 export type AIProviderId = 'gemini' | 'groq' | 'openrouter' | 'openai' | 'custom';
 
@@ -760,7 +761,12 @@ export async function sendBuyerFreeTextToAI(
   const nextMessages: ChatMessage[] = [...bs.messages, playerMsg, buyerMsg];
   let postSaleState: BuyerSession['postSaleState'] = 'none';
 
-  if (status === 'sold' && item.legality === 'gray_sketchy' && !bs.honestListing && Math.random() < 0.62) {
+  if (
+    status === 'sold' &&
+    item.legality === 'gray_sketchy' &&
+    !bs.honestListing &&
+    Math.random() < getPostSaleQuestionChance() / 100
+  ) {
     postSaleState = 'questioning';
     const flawUk = bs.hiddenFlaw?.uk ?? item.hiddenFlaw?.uk ?? 'прихований нюанс';
     const flawEn = bs.hiddenFlaw?.en ?? item.hiddenFlaw?.en ?? 'hidden issue';
