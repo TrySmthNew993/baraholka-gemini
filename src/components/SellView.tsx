@@ -28,8 +28,10 @@ import {
   READY_TO_SELL_ITEMS,
 } from '../data/sellCatalog';
 import {
+  applyPostSaleAction,
   applySellerAction,
   createBuyerSession,
+  type PostSaleReplyAction,
   type SellerReplyAction,
 } from '../engine/sellingEngine';
 import {
@@ -161,6 +163,13 @@ export function SellView({
       action,
       currency
     );
+    onUpsertBuyerSession(updated);
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  const handlePostSaleAction = (action: PostSaleReplyAction) => {
+    if (!activeBuyerSession || activeBuyerSession.postSaleState !== 'questioning') return;
+    const updated = applyPostSaleAction(activeBuyerSession, action, currency);
     onUpsertBuyerSession(updated);
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   };
@@ -395,6 +404,48 @@ export function SellView({
                   className="flex-1 py-2 px-3 rounded-xl bg-[#002f34] text-white font-bold text-[12px] cursor-pointer"
                 >
                   {lang === 'uk' ? 'На склад' : 'Back to Stash'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {isFinished && activeBuyerSession.postSaleState === 'questioning' && (
+            <div className="rounded-2xl p-3.5 border border-amber-300 bg-amber-50 space-y-2 shadow-sm animate-pop-in">
+              <p className="text-[12.5px] font-black text-amber-950">
+                {lang === 'uk'
+                  ? '⚠️ Покупець повернувся з питаннями! Як відповісти?'
+                  : '⚠️ Buyer came back with questions! How to respond?'}
+              </p>
+              <div className="grid grid-cols-1 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => handlePostSaleAction('partial_refund')}
+                  className="py-2 px-3 rounded-xl bg-white border border-amber-300 text-slate-800 font-bold text-[12px] text-left cursor-pointer hover:bg-amber-100/60"
+                >
+                  💸{' '}
+                  {lang === 'uk'
+                    ? 'Скинути 15% компенсації (мирне вирішення)'
+                    : 'Send 15% partial refund (settle peacefully)'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handlePostSaleAction('gaslight_deny')}
+                  className="py-2 px-3 rounded-xl bg-white border border-slate-300 text-slate-800 font-bold text-[12px] text-left cursor-pointer hover:bg-slate-50"
+                >
+                  🎭{' '}
+                  {lang === 'uk'
+                    ? '«У мене все працювало, бачили що брали» (ризик штрафу)'
+                    : '"Worked fine for me, sold as-is" (risk dispute)'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handlePostSaleAction('block_after')}
+                  className="py-2 px-3 rounded-xl bg-slate-900 text-white font-bold text-[12px] text-left cursor-pointer hover:bg-slate-800"
+                >
+                  🚫{' '}
+                  {lang === 'uk'
+                    ? 'Заблокувати і зникнути (ризик скарги)'
+                    : 'Block buyer & ghost (risk report)'}
                 </button>
               </div>
             </div>
@@ -687,7 +738,11 @@ export function SellView({
                       {t(bs.buyerName, lang)} · {t(bs.title, lang)}
                     </p>
                     <p className="text-[11px] text-slate-500">
-                      {bs.status === 'active'
+                      {bs.postSaleState === 'questioning'
+                        ? lang === 'uk'
+                          ? '🤨 Питання після продажу!'
+                          : '🤨 Post-sale question!'
+                        : bs.status === 'active'
                         ? `${lang === 'uk' ? 'Пропонує' : 'Offers'}: ${formatPrice(bs.buyerOfferUah, currency)}`
                         : bs.status === 'sold'
                         ? `💰 +${formatPrice(bs.profitUah ?? 0, currency)}`

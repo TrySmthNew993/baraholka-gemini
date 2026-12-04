@@ -33,37 +33,37 @@ const BUYER_PROFILES: {
   {
     type: 'flipper',
     name: { uk: 'Ігор Перекуп', en: 'Ihor Flipper' },
-    openPct: 0.65,
-    maxPct: 0.84,
-    detectChance: 0.45,
+    openPct: 0.72,
+    maxPct: 0.9,
+    detectChance: 0.14,
   },
   {
     type: 'detective',
     name: { uk: 'Олег Допитливий', en: 'Oleg Inspector' },
-    openPct: 0.78,
-    maxPct: 0.94,
-    detectChance: 0.78,
+    openPct: 0.82,
+    maxPct: 0.98,
+    detectChance: 0.28,
   },
   {
     type: 'student',
     name: { uk: 'Аня Студентка', en: 'Anya Student' },
-    openPct: 0.75,
-    maxPct: 0.92,
-    detectChance: 0.18,
+    openPct: 0.8,
+    maxPct: 0.95,
+    detectChance: 0.04,
   },
   {
     type: 'whale',
     name: { uk: 'Максим Без Торгу', en: 'Maksym CashBuyer' },
-    openPct: 0.92,
-    maxPct: 1.05,
-    detectChance: 0.12,
+    openPct: 0.94,
+    maxPct: 1.08,
+    detectChance: 0.03,
   },
   {
     type: 'aggressive',
     name: { uk: 'Віталік Нахаба', en: 'Vitalik Pushy' },
-    openPct: 0.55,
-    maxPct: 0.78,
-    detectChance: 0.35,
+    openPct: 0.65,
+    maxPct: 0.86,
+    detectChance: 0.1,
   },
 ];
 
@@ -142,6 +142,8 @@ export function createBuyerSession(
     turns: 0,
     messages,
     status: 'active',
+    postSaleState: 'none',
+    hiddenFlaw: item.hiddenFlaw,
     updatedAt: Date.now(),
   };
 }
@@ -195,11 +197,11 @@ export function applySellerAction(
   }
 
   if (action === 'accept_offer') {
-    // Check if sketchy hidden flaw gets busted at inspection!
+    // Low suspicion at pickup — most buyers don't notice right away
     const busted =
       item.legality === 'gray_sketchy' &&
       !session.honestListing &&
-      Math.random() < profile.detectChance * 0.7;
+      Math.random() < profile.detectChance * 0.4;
 
     const pMsg = makePlayerBubble(
       `Домовились! Забирайте за ${formatPrice(session.buyerOfferUah, currency)} 🤝`,
@@ -225,11 +227,40 @@ export function applySellerAction(
       'Супер, оплатив! Дякую за швидку угоду! 🎉',
       'Awesome, payment sent! Thanks for the fast deal! 🎉'
     );
+
+    // If item has hidden problems (gray_sketchy & not honest), 62% chance buyer writes back later with questions!
+    const willQuestionLater =
+      item.legality === 'gray_sketchy' &&
+      !session.honestListing &&
+      Math.random() < 0.62;
+
+    const extraMessages: ChatMessage[] = [pMsg, bMsg];
+    if (willQuestionLater) {
+      const flawTextUk = item.hiddenFlaw?.uk ?? 'дивний дефект';
+      const flawTextEn = item.hiddenFlaw?.en ?? 'a weird defect';
+      extraMessages.push({
+        id: makeId('sys-later'),
+        sender: 'system',
+        text: {
+          uk: '⏰ Минуло 2 години після продажу... Покупець знову пише!',
+          en: '⏰ 2 hours after the sale... The buyer is texting you back!',
+        },
+        timestamp: nowTime(),
+      });
+      extraMessages.push(
+        makeBuyerBubble(
+          `Ей, слухай! Я прийшов додому, почав перевіряти і вилізло ось що: «${flawTextUk}» 🤨 Ти ж казав усе ідеал! Що будемо робити?!`,
+          `Hey wait a sec! Got home, checked it properly and found: "${flawTextEn}" 🤨 You said it was mint! What’s going on?!`
+        )
+      );
+    }
+
     return {
       ...session,
-      messages: [...session.messages, pMsg, bMsg],
+      messages: [...session.messages, ...extraMessages],
       status: 'sold',
       profitUah,
+      postSaleState: willQuestionLater ? 'questioning' : 'none',
       updatedAt: Date.now(),
     };
   }
@@ -272,12 +303,12 @@ export function applySellerAction(
     );
   }
 
-  // Random detective bust mid-chat if dishonest gray item
+  // Minimal mid-chat suspicion — buyers are chill
   if (
     item.legality === 'gray_sketchy' &&
     !session.honestListing &&
-    nextTurns >= 2 &&
-    Math.random() < profile.detectChance * 0.55
+    nextTurns >= 3 &&
+    Math.random() < profile.detectChance * 0.25
   ) {
     const bMsg = makeBuyerBubble(
       `Ей, я щойно перевірив деталі і виявив: «${item.hiddenFlaw?.uk}»! Навіщо приховувати?! Відмовляюсь і кидаю скаргу!`,
@@ -323,6 +354,86 @@ export function applySellerAction(
     buyerMood: newMood,
     buyerOfferUah: newOffer,
     messages: [...session.messages, pMsg, bMsg],
+    updatedAt: Date.now(),
+  };
+}
+
+export type PostSaleReplyAction = 'partial_refund' | 'gaslight_deny' | 'block_after';
+
+export function applyPostSaleAction(
+  session: BuyerSession,
+  action: PostSaleReplyAction,
+  currency: Currency
+): BuyerSession {
+  const makePlayerBubble = (uk: string, en: string): ChatMessage => ({
+    id: makeId('me-ps'),
+    sender: 'player',
+    text: { uk, en },
+    timestamp: nowTime(),
+    isRead: true,
+  });
+
+  const makeBuyerBubble = (uk: string, en: string): ChatMessage => ({
+    id: makeId('buy-ps'),
+    sender: 'seller',
+    text: { uk, en },
+    timestamp: nowTime(),
+  });
+
+  if (action === 'partial_refund') {
+    const refund = roundOffer(session.buyerOfferUah * 0.2);
+    const pMsg = makePlayerBubble(
+      `Вибач, реально не помітив! Скидаю ${formatPrice(refund, currency)} компенсації на карту, щоб без образ.`,
+      `Sorry, genuinely missed that! Sending ${formatPrice(refund, currency)} partial refund, no hard feelings.`
+    );
+    const bMsg = makeBuyerBubble(
+      'Окей, дякую що хоч не зник. Питань більше нема!',
+      'Alright, appreciate you not ghosting. We’re square!'
+    );
+    return {
+      ...session,
+      profitUah: (session.profitUah ?? 0) - refund,
+      postSaleState: 'resolved',
+      messages: [...session.messages, pMsg, bMsg],
+      updatedAt: Date.now(),
+    };
+  }
+
+  if (action === 'gaslight_deny') {
+    const pMsg = makePlayerBubble(
+      'У мене все працювало ідеально! Ти сам щось наклацав або зламав по дорозі додому!',
+      'Worked flawlessly when you picked it up! You must have broken it on the way home!'
+    );
+    const bMsg = makeBuyerBubble(
+      'Ну ти й жук! Окей, нехай буде на твоїй совісті, ставлю 1 зірку в профілі! 😡',
+      'Wow, shady! Fine, leaving you a 1-star review! 😡'
+    );
+    return {
+      ...session,
+      postSaleState: 'resolved',
+      messages: [...session.messages, pMsg, bMsg],
+      updatedAt: Date.now(),
+    };
+  }
+
+  // block_after
+  const pMsg = makePlayerBubble(
+    'Товар б/у, поверненню не підлягає. Бувай!',
+    'Sold as-is, no returns. Bye!'
+  );
+  const sysMsg: ChatMessage = {
+    id: makeId('sys-blk'),
+    sender: 'system',
+    text: {
+      uk: '🚫 Ви заблокували покупця і видалили переписку.',
+      en: '🚫 You blocked the buyer and muted the thread.',
+    },
+    timestamp: nowTime(),
+  };
+  return {
+    ...session,
+    postSaleState: 'resolved',
+    messages: [...session.messages, pMsg, sysMsg],
     updatedAt: Date.now(),
   };
 }

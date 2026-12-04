@@ -609,9 +609,9 @@ YOUR BUYER PERSONA:
 - Current Mood (0-100): ${bs.buyerMood}
 
 RULES:
-1. Reply in the seller's language (default: ${lang === 'uk' ? 'Ukrainian' : 'English'}), 1–3 natural chat sentences.
+1. Reply in the seller's language (default: ${lang === 'uk' ? 'Ukrainian' : 'English'}), 1–2 short, casual chat sentences.
 2. Currency displayed is ${currency} (1 EUR = ${UAH_PER_EUR} UAH).
-3. If seller makes a good pitch/bonus or meets you reasonably, raise newOfferUah (up to ~105% of askingPriceUah if whale). If seller is rude or mood <= 10, set outcome="walked". If you accept the seller's price/terms, set outcome="sold". If you catch a hidden scam/flaw on an unhonest gray item, set outcome="busted".
+3. Be an easygoing, fairly trusting everyday buyer: do not overthink or interrogate too hard, and raise newOfferUah quickly when the seller is polite or offers a small discount/bonus. Only set outcome="walked" if the seller is clearly rude or mood <= 10. Almost never set outcome="busted" unless the seller literally confesses to selling a broken/fake scam item right in chat. Set outcome="sold" as soon as you agree on a price!
 4. Respond ONLY with valid JSON: {"reply": string, "moodDelta": integer, "newOfferUah": integer, "outcome": "none"|"sold"|"walked"|"busted"}`;
 }
 
@@ -757,13 +757,43 @@ export async function sendBuyerFreeTextToAI(
       ? -Math.round(bs.costUah * 0.15)
       : undefined;
 
+  const nextMessages: ChatMessage[] = [...bs.messages, playerMsg, buyerMsg];
+  let postSaleState: BuyerSession['postSaleState'] = 'none';
+
+  if (status === 'sold' && item.legality === 'gray_sketchy' && !bs.honestListing && Math.random() < 0.62) {
+    postSaleState = 'questioning';
+    const flawUk = bs.hiddenFlaw?.uk ?? item.hiddenFlaw?.uk ?? 'прихований нюанс';
+    const flawEn = bs.hiddenFlaw?.en ?? item.hiddenFlaw?.en ?? 'hidden issue';
+    nextMessages.push(
+      {
+        id: makeId('sys-later-ai'),
+        sender: 'system',
+        text: {
+          uk: '⏰ Через 2 години після покупки…',
+          en: '⏰ 2 hours after the purchase…',
+        },
+        timestamp: nowTime(),
+      },
+      {
+        id: makeId('buy-later-ai'),
+        sender: 'seller',
+        text: {
+          uk: `Слухай, я вже вдома все детально перевірив — тут вилізла проблема (${flawUk})! Ти ж казав що все ок, що будемо з цим робити?`,
+          en: `Hey, I got home and checked everything closely — there's an issue (${flawEn})! You said it was all good, what are we doing about this?`,
+        },
+        timestamp: nowTime(),
+      }
+    );
+  }
+
   return {
     ...bs,
     turns: bs.turns + 1,
     buyerMood: nextMood,
     buyerOfferUah: nextOffer,
-    messages: [...bs.messages, playerMsg, buyerMsg],
+    messages: nextMessages,
     status,
+    postSaleState,
     profitUah,
     updatedAt: Date.now(),
   };
