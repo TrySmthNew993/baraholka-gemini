@@ -11,7 +11,13 @@ import {
   Trophy,
   Wallet,
 } from 'lucide-react';
-import { getSavedGeminiApiKey, saveGeminiApiKey } from '../engine/geminiSellerAI';
+import {
+  type AIConfig,
+  type AIProviderId,
+  getSavedAIConfig,
+  PROVIDER_DEFAULTS,
+  saveAIConfig,
+} from '../engine/geminiSellerAI';
 import type {
   Currency,
   GameMode,
@@ -65,11 +71,18 @@ export function ProfileView({
       .find((r) => progress.completedItemIds.length >= r.minDeals) ??
     UI.profile.ranks[0];
 
-  const [apiKeyInput, setApiKeyInput] = useState(() => getSavedGeminiApiKey());
+  const [aiConfigInput, setAiConfigInput] = useState<AIConfig>(() => getSavedAIConfig());
   const [keySavedFlash, setKeySavedFlash] = useState(false);
 
   const handleSaveApiKey = () => {
-    saveGeminiApiKey(apiKeyInput);
+    saveAIConfig({
+      ...aiConfigInput,
+      apiKey: aiConfigInput.apiKey.trim(),
+      model:
+        aiConfigInput.model.trim() ||
+        PROVIDER_DEFAULTS[aiConfigInput.provider].defaultModel,
+      customBaseUrl: aiConfigInput.customBaseUrl?.trim(),
+    });
     setKeySavedFlash(true);
     window.setTimeout(() => setKeySavedFlash(false), 1800);
   };
@@ -207,38 +220,84 @@ export function ProfileView({
           )}
         </section>
 
-        {/* Gemini AI API Key Card */}
+        {/* Multi-Provider AI Settings Card */}
         <section className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs">
           <h2 className="text-[13px] font-bold uppercase tracking-wider text-slate-400 mb-2 flex items-center gap-1.5">
             <KeyRound className="w-4 h-4" />
-            Gemini AI (gemini-4-hydrogen)
+            {lang === 'uk' ? 'Налаштування ШІ (Gemini / Groq / OpenAI)' : 'AI Provider Settings'}
           </h2>
-          <p className="text-[12px] text-slate-500 mb-2.5 leading-snug">
+          <p className="text-[12px] text-slate-500 mb-3 leading-snug">
             {lang === 'uk'
-              ? 'Ключ зберігається лише у вашому браузері (localStorage) і нікуди не відправляється, окрім запитів до Google Gemini API.'
-              : 'Your key is stored locally in your browser (localStorage) only and used directly for Google Gemini API requests.'}
+              ? 'Оберіть будь-якого провайдера (якщо Gemini перевантажений 503 — чудово працює безкоштовний Groq). Ключ зберігається лише у вашому браузері.'
+              : 'Pick any AI provider (if Gemini hits 503 high demand, free Groq works great). Keys stay in your browser only.'}
           </p>
-          <div className="flex gap-2">
-            <input
-              type="password"
-              value={apiKeyInput}
-              onChange={(e) => setApiKeyInput(e.target.value)}
-              placeholder="AIza..."
-              className="flex-1 bg-slate-100 border border-slate-200 rounded-xl px-3 py-2 text-[12.5px] text-slate-900 outline-none focus:border-[#002f34]"
-            />
-            <button
-              type="button"
-              onClick={handleSaveApiKey}
-              className="px-3.5 py-2 rounded-xl bg-[#002f34] text-white font-bold text-[12px] cursor-pointer"
+
+          <div className="space-y-2">
+            <select
+              value={aiConfigInput.provider}
+              onChange={(e) => {
+                const p = e.target.value as AIProviderId;
+                setAiConfigInput({
+                  ...aiConfigInput,
+                  provider: p,
+                  model: PROVIDER_DEFAULTS[p].defaultModel,
+                });
+              }}
+              className="w-full bg-slate-100 border border-slate-200 rounded-xl px-3 py-2 text-[12.5px] font-bold text-slate-900 outline-none"
             >
-              {keySavedFlash
-                ? lang === 'uk'
-                  ? 'Готово ✓'
-                  : 'Saved ✓'
-                : lang === 'uk'
-                ? 'Зберегти'
-                : 'Save'}
-            </button>
+              {(Object.keys(PROVIDER_DEFAULTS) as AIProviderId[]).map((p) => (
+                <option key={p} value={p}>
+                  {PROVIDER_DEFAULTS[p].label}
+                </option>
+              ))}
+            </select>
+
+            {aiConfigInput.provider === 'custom' && (
+              <input
+                type="text"
+                value={aiConfigInput.customBaseUrl ?? ''}
+                onChange={(e) =>
+                  setAiConfigInput({ ...aiConfigInput, customBaseUrl: e.target.value })
+                }
+                placeholder="http://localhost:11434/v1"
+                className="w-full bg-slate-100 border border-slate-200 rounded-xl px-3 py-2 text-[12px] text-slate-900 outline-none"
+              />
+            )}
+
+            <input
+              type="text"
+              value={aiConfigInput.model}
+              onChange={(e) =>
+                setAiConfigInput({ ...aiConfigInput, model: e.target.value })
+              }
+              placeholder={PROVIDER_DEFAULTS[aiConfigInput.provider].defaultModel}
+              className="w-full bg-slate-100 border border-slate-200 rounded-xl px-3 py-2 text-[12px] text-slate-700 outline-none"
+            />
+
+            <div className="flex gap-2">
+              <input
+                type="password"
+                value={aiConfigInput.apiKey}
+                onChange={(e) =>
+                  setAiConfigInput({ ...aiConfigInput, apiKey: e.target.value })
+                }
+                placeholder={PROVIDER_DEFAULTS[aiConfigInput.provider].keyHint}
+                className="flex-1 bg-slate-100 border border-slate-200 rounded-xl px-3 py-2 text-[12.5px] text-slate-900 outline-none focus:border-[#002f34]"
+              />
+              <button
+                type="button"
+                onClick={handleSaveApiKey}
+                className="px-3.5 py-2 rounded-xl bg-[#002f34] text-white font-bold text-[12px] cursor-pointer"
+              >
+                {keySavedFlash
+                  ? lang === 'uk'
+                    ? 'Готово ✓'
+                    : 'Saved ✓'
+                  : lang === 'uk'
+                  ? 'Зберегти'
+                  : 'Save'}
+              </button>
+            </div>
           </div>
         </section>
 

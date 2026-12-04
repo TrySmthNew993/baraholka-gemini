@@ -40,9 +40,12 @@ import {
   getInspectionType,
 } from '../engine/proceduralEngine';
 import {
-  getSavedGeminiApiKey,
-  saveGeminiApiKey,
-  sendFreeTextToGemini,
+  type AIConfig,
+  type AIProviderId,
+  getSavedAIConfig,
+  PROVIDER_DEFAULTS,
+  saveAIConfig,
+  sendFreeTextToAI,
 } from '../engine/geminiSellerAI';
 import { InspectionCard } from './InspectionCard';
 
@@ -117,9 +120,9 @@ export function ChatScreen({
   const [showOfferDrawer, setShowOfferDrawer] = useState(false);
   const [showQuickChips, setShowQuickChips] = useState(false);
   const [freeText, setFreeText] = useState('');
-  const [apiKey, setApiKey] = useState(() => getSavedGeminiApiKey());
+  const [aiConfig, setAiConfig] = useState<AIConfig>(() => getSavedAIConfig());
   const [showKeyPrompt, setShowKeyPrompt] = useState(false);
-  const [keyDraft, setKeyDraft] = useState('');
+  const [draftConfig, setDraftConfig] = useState<AIConfig>(() => getSavedAIConfig());
   const [aiError, setAiError] = useState<string | null>(null);
 
   const [offerDisplayAmount, setOfferDisplayAmount] = useState(() =>
@@ -195,8 +198,9 @@ export function ChatScreen({
     const text = freeText.trim();
     if (!text || isTyping || isFinished) return;
 
-    const currentKey = apiKey || getSavedGeminiApiKey();
-    if (!currentKey) {
+    const currentConfig = getSavedAIConfig();
+    if (!currentConfig.apiKey && currentConfig.provider !== 'custom') {
+      setDraftConfig(currentConfig);
       setShowKeyPrompt(true);
       return;
     }
@@ -205,7 +209,6 @@ export function ChatScreen({
     setFreeText('');
     setShowOfferDrawer(false);
 
-    // Optimistically append player message while Gemini responds
     const optimisticMsg = {
       id: `usr-opt-${Date.now()}`,
       sender: 'player' as const,
@@ -220,8 +223,8 @@ export function ChatScreen({
     setIsTyping(true);
 
     try {
-      const { updatedSession, sellerReply } = await sendFreeTextToGemini(
-        currentKey,
+      const { updatedSession, sellerReply } = await sendFreeTextToAI(
+        currentConfig,
         item,
         session,
         text,
@@ -236,23 +239,26 @@ export function ChatScreen({
       });
     } catch (err) {
       setIsTyping(false);
-      const msg = err instanceof Error ? err.message : 'Gemini API error';
+      const msg = err instanceof Error ? err.message : 'AI API error';
       setAiError(
         lang === 'uk'
-          ? `Помилка Gemini: ${msg}. Перевірте API-ключ.`
-          : `Gemini error: ${msg}. Check your API key.`
+          ? `Помилка ${PROVIDER_DEFAULTS[currentConfig.provider].label}: ${msg}. Спробуйте інший провайдер (напр. Groq) у налаштуваннях API.`
+          : `${PROVIDER_DEFAULTS[currentConfig.provider].label} error: ${msg}. Try switching provider (e.g. Groq) in API settings.`
       );
-      // Roll back optimistic message
       onUpdateSession(session);
       setFreeText(text);
     }
   };
 
   const handleSaveKey = () => {
-    const clean = keyDraft.trim();
-    if (!clean) return;
-    saveGeminiApiKey(clean);
-    setApiKey(clean);
+    const clean: AIConfig = {
+      ...draftConfig,
+      apiKey: draftConfig.apiKey.trim(),
+      model: draftConfig.model.trim() || PROVIDER_DEFAULTS[draftConfig.provider].defaultModel,
+      customBaseUrl: draftConfig.customBaseUrl?.trim(),
+    };
+    saveAIConfig(clean);
+    setAiConfig(clean);
     setShowKeyPrompt(false);
     setAiError(null);
   };
@@ -320,14 +326,16 @@ export function ChatScreen({
     Math.round(((item.priceUah - offerUahPreview) / item.priceUah) * 100)
   );
 
+  const hasAIReady = Boolean(aiConfig.apiKey || aiConfig.provider === 'custom');
+
   const statusText = isTyping
     ? t(UI.chat.typing, lang)
     : session.outcome?.type === 'blocked'
     ? t(UI.chat.blockedStatus, lang)
     : isFinished
     ? t(UI.chat.soldStatus, lang)
-    : apiKey
-    ? 'Gemini AI · ' + t(UI.chat.online, lang)
+    : hasAIReady
+    ? `${PROVIDER_DEFAULTS[aiConfig.provider].label} · ${t(UI.chat.online, lang)}`
     : t(UI.chat.online, lang);
 
   return (
@@ -369,16 +377,19 @@ export function ChatScreen({
 
         <button
           type="button"
-          onClick={() => setShowKeyPrompt((v) => !v)}
-          title="Gemini API Key"
+          onClick={() => {
+            setDraftConfig(getSavedAIConfig());
+            setShowKeyPrompt((v) => !v);
+          }}
+          title="AI Provider & Key"
           className={`px-2 py-1 rounded-lg border text-[10px] font-bold flex items-center gap-1 cursor-pointer ${
-            apiKey
+            hasAIReady
               ? 'bg-[#23e5db]/20 text-[#23e5db] border-[#23e5db]/40'
               : 'bg-amber-400/20 text-amber-200 border-amber-300/40'
           }`}
         >
           <KeyRound className="w-3 h-3" />
-          <span>{apiKey ? 'AI ON' : 'API Key'}</span>
+          <span>{hasAIReady ? 'AI ON' : 'API Key'}</span>
         </button>
 
         <div
@@ -397,20 +408,62 @@ export function ChatScreen({
         </div>
       </header>
 
-      {/* Inline Gemini API Key Prompt */}
+      {/* Inline Multi-Provider AI Setup Prompt */}
       {showKeyPrompt && (
-        <div className="bg-slate-900 text-white px-3.5 py-2.5 border-b border-slate-700 animate-pop-in shrink-0">
-          <p className="text-[11.5px] text-teal-200 font-semibold mb-1.5">
-            {lang === 'uk'
-              ? 'Вставте ваш безкоштовний Gemini API ключ (зберігається тільки у вашому браузері):'
-              : 'Paste your free Gemini API key (stored locally in your browser only):'}
-          </p>
+        <div className="bg-slate-900 text-white px-3.5 py-2.5 border-b border-slate-700 animate-pop-in shrink-0 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11.5px] text-teal-200 font-semibold">
+              {lang === 'uk' ? 'Провайдер ШІ:' : 'AI Provider:'}
+            </span>
+            <select
+              value={draftConfig.provider}
+              onChange={(e) => {
+                const p = e.target.value as AIProviderId;
+                setDraftConfig({
+                  ...draftConfig,
+                  provider: p,
+                  model: PROVIDER_DEFAULTS[p].defaultModel,
+                });
+              }}
+              className="bg-slate-800 border border-slate-600 rounded-lg px-2 py-1 text-[11.5px] font-bold text-white outline-none"
+            >
+              {(Object.keys(PROVIDER_DEFAULTS) as AIProviderId[]).map((p) => (
+                <option key={p} value={p}>
+                  {PROVIDER_DEFAULTS[p].label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {draftConfig.provider === 'custom' && (
+            <input
+              type="text"
+              value={draftConfig.customBaseUrl ?? ''}
+              onChange={(e) =>
+                setDraftConfig({ ...draftConfig, customBaseUrl: e.target.value })
+              }
+              placeholder="http://localhost:11434/v1"
+              className="w-full bg-slate-800 border border-slate-600 rounded-lg px-2.5 py-1.5 text-[11.5px] text-white outline-none focus:border-[#23e5db]"
+            />
+          )}
+
           <div className="flex gap-1.5">
             <input
+              type="text"
+              value={draftConfig.model}
+              onChange={(e) =>
+                setDraftConfig({ ...draftConfig, model: e.target.value })
+              }
+              placeholder={PROVIDER_DEFAULTS[draftConfig.provider].defaultModel}
+              className="w-[42%] bg-slate-800 border border-slate-600 rounded-lg px-2 py-1.5 text-[11px] text-slate-200 outline-none focus:border-[#23e5db]"
+            />
+            <input
               type="password"
-              value={keyDraft}
-              onChange={(e) => setKeyDraft(e.target.value)}
-              placeholder="AIza..."
+              value={draftConfig.apiKey}
+              onChange={(e) =>
+                setDraftConfig({ ...draftConfig, apiKey: e.target.value })
+              }
+              placeholder={PROVIDER_DEFAULTS[draftConfig.provider].keyHint}
               className="flex-1 bg-slate-800 border border-slate-600 rounded-lg px-2.5 py-1.5 text-[12px] text-white outline-none focus:border-[#23e5db]"
             />
             <button
@@ -418,17 +471,21 @@ export function ChatScreen({
               onClick={handleSaveKey}
               className="px-3 py-1.5 rounded-lg bg-[#23e5db] text-[#002f34] font-bold text-[12px] cursor-pointer"
             >
-              {lang === 'uk' ? 'Зберегти' : 'Save'}
+              {lang === 'uk' ? 'Ок' : 'Save'}
             </button>
           </div>
-          <a
-            href="https://aistudio.google.com/apikey"
-            target="_blank"
-            rel="noreferrer"
-            className="inline-block mt-1 text-[10.5px] text-slate-400 underline hover:text-white"
-          >
-            aistudio.google.com/apikey
-          </a>
+
+          {PROVIDER_DEFAULTS[draftConfig.provider].keyUrl && (
+            <a
+              href={PROVIDER_DEFAULTS[draftConfig.provider].keyUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-block text-[10.5px] text-slate-400 underline hover:text-white"
+            >
+              {lang === 'uk' ? 'Отримати ключ: ' : 'Get API key: '}
+              {PROVIDER_DEFAULTS[draftConfig.provider].keyUrl.replace('https://', '')}
+            </a>
+          )}
         </div>
       )}
 

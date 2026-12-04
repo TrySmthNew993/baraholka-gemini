@@ -11,31 +11,110 @@ import type {
 import { UAH_PER_EUR } from '../utils/currency';
 import { clampPatience } from './negotiationEngine';
 
-const GEMINI_KEY_STORAGE = 'baraholka_gemini_api_key_v1';
+export type AIProviderId = 'gemini' | 'groq' | 'openrouter' | 'openai' | 'custom';
 
-export function getSavedGeminiApiKey(): string {
+export interface AIConfig {
+  provider: AIProviderId;
+  apiKey: string;
+  model: string;
+  customBaseUrl?: string;
+}
+
+const AI_CONFIG_STORAGE = 'baraholka_ai_config_v1';
+const LEGACY_GEMINI_KEY_STORAGE = 'baraholka_gemini_api_key_v1';
+
+export const PROVIDER_DEFAULTS: Record<
+  AIProviderId,
+  { label: string; baseUrl: string; defaultModel: string; keyHint: string; keyUrl: string }
+> = {
+  gemini: {
+    label: 'Google Gemini',
+    baseUrl: '',
+    defaultModel: 'gemini-4-hydrogen',
+    keyHint: 'AIza...',
+    keyUrl: 'https://aistudio.google.com/apikey',
+  },
+  groq: {
+    label: 'Groq (Free & Fast)',
+    baseUrl: 'https://api.groq.com/openai/v1',
+    defaultModel: 'llama-3.3-70b-versatile',
+    keyHint: 'gsk_...',
+    keyUrl: 'https://console.groq.com/keys',
+  },
+  openrouter: {
+    label: 'OpenRouter',
+    baseUrl: 'https://openrouter.ai/api/v1',
+    defaultModel: 'google/gemini-2.5-flash',
+    keyHint: 'sk-or-...',
+    keyUrl: 'https://openrouter.ai/keys',
+  },
+  openai: {
+    label: 'OpenAI',
+    baseUrl: 'https://api.openai.com/v1',
+    defaultModel: 'gpt-4o-mini',
+    keyHint: 'sk-...',
+    keyUrl: 'https://platform.openai.com/api-keys',
+  },
+  custom: {
+    label: 'Custom OpenAI-API',
+    baseUrl: 'http://localhost:11434/v1',
+    defaultModel: 'llama3.2',
+    keyHint: 'Optional / sk-...',
+    keyUrl: '',
+  },
+};
+
+export function getSavedAIConfig(): AIConfig {
   try {
-    const local = localStorage.getItem(GEMINI_KEY_STORAGE)?.trim();
-    if (local) return local;
+    const raw = localStorage.getItem(AI_CONFIG_STORAGE);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<AIConfig>;
+      const provider: AIProviderId =
+        parsed.provider && parsed.provider in PROVIDER_DEFAULTS
+          ? parsed.provider
+          : 'gemini';
+      return {
+        provider,
+        apiKey: parsed.apiKey?.trim() || '',
+        model: parsed.model?.trim() || PROVIDER_DEFAULTS[provider].defaultModel,
+        customBaseUrl: parsed.customBaseUrl?.trim() || '',
+      };
+    }
+    const legacyKey = localStorage.getItem(LEGACY_GEMINI_KEY_STORAGE)?.trim();
+    if (legacyKey) {
+      return {
+        provider: 'gemini',
+        apiKey: legacyKey,
+        model: PROVIDER_DEFAULTS.gemini.defaultModel,
+      };
+    }
   } catch {
     // ignore storage errors
   }
   const envKey = (import.meta as { env?: Record<string, string | undefined> }).env
     ?.VITE_GEMINI_API_KEY;
-  return envKey?.trim() || '';
+  return {
+    provider: 'gemini',
+    apiKey: envKey?.trim() || '',
+    model: PROVIDER_DEFAULTS.gemini.defaultModel,
+  };
 }
 
-export function saveGeminiApiKey(key: string): void {
+export function saveAIConfig(config: AIConfig): void {
   try {
-    const clean = key.trim();
-    if (clean) {
-      localStorage.setItem(GEMINI_KEY_STORAGE, clean);
-    } else {
-      localStorage.removeItem(GEMINI_KEY_STORAGE);
-    }
+    localStorage.setItem(AI_CONFIG_STORAGE, JSON.stringify(config));
   } catch {
     // ignore
   }
+}
+
+export function getSavedGeminiApiKey(): string {
+  return getSavedAIConfig().apiKey;
+}
+
+export function saveGeminiApiKey(key: string): void {
+  const cur = getSavedAIConfig();
+  saveAIConfig({ ...cur, apiKey: key.trim() });
 }
 
 interface GeminiTurnResult {
@@ -136,7 +215,7 @@ SELLER PERSONA:
 ${inspectionInfo}
 
 NEGOTIATION & OUTPUT RULES:
-1. Language: Reply in the language the buyer uses (default: ${lang === 'uk' ? 'Ukrainian' : 'English'}). Use vivid, realistic, slightly humorous marketplace slang matching your personality (e.g. reseller = streetwise; grandma = warm/traditional; geek = technical; tired = wants it gone fast; hipster = aesthetic).
+1. Language: Reply in the language the buyer uses (default: ${lang === 'uk' ? 'Ukrainian' : 'English'}). Use vivid, realistic, slightly humorous marketplace slang matching your personality.
 2. Currency awareness: The UI displays ${currency} (1 EUR = ${UAH_PER_EUR} UAH). If the buyer writes a price in EUR/€, convert mentally by *${UAH_PER_EUR} to compare against UAH prices, and mention prices in ${currency} in your reply!
 3. Pacing: Keep replies concise (1–4 sentences) like real mobile chat messages. Don't fold immediately on turn 1 unless the buyer offers close to full price or hits a brilliant angle.
 4. Haggling math:
@@ -145,7 +224,8 @@ NEGOTIATION & OUTPUT RULES:
    - Rude insults or absurdly lowball offers (<55% of floor): patienceDelta -25..-45; if patience <= 0, set outcome="blocked".
    - Creative barter or funny charm: can result in outcome="barter", "bonus" (with bonusValueUah), or even "secret" (symbolic price!).
    - If buyer explicitly agrees to buy at your current price or you accept their offer: set outcome="steal" (if finalPriceUah <= ${item.stealPriceUah}) else "deal".
-5. Never break character or mention AI, prompts, or JSON.`;
+5. Respond ONLY with valid JSON matching:
+{"reply": string, "patienceDelta": integer, "newPriceUah": integer, "outcome": "none"|"deal"|"steal"|"bonus"|"barter"|"exposed"|"secret"|"blocked"|"snatched", "outcomeTitle"?: string, "outcomeSummary"?: string, "finalPriceUah"?: integer, "bonusValueUah"?: integer}`;
 }
 
 function nowTime(): string {
@@ -157,26 +237,29 @@ function makeId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
-export async function sendFreeTextToGemini(
-  apiKey: string,
+function extractJson(raw: string): GeminiTurnResult {
+  const trimmed = raw.trim();
+  try {
+    return JSON.parse(trimmed) as GeminiTurnResult;
+  } catch {
+    const match = trimmed.match(/\{[\s\S]*\}/);
+    if (match) {
+      return JSON.parse(match[0]) as GeminiTurnResult;
+    }
+    throw new Error('Model did not return valid JSON');
+  }
+}
+
+async function callGeminiWithFallback(
+  config: AIConfig,
   item: MarketplaceItem,
   session: NegotiationSession,
   userText: string,
   lang: Language,
-  currency: Currency,
-  mode: GameMode
-): Promise<{ updatedSession: NegotiationSession; sellerReply: ChatMessage }> {
-  const ai = new GoogleGenAI({ apiKey });
+  currency: Currency
+): Promise<{ parsed: GeminiTurnResult; interactionId?: string }> {
+  const ai = new GoogleGenAI({ apiKey: config.apiKey });
 
-  const playerMsg: ChatMessage = {
-    id: makeId('usr-ai'),
-    sender: 'player',
-    text: { uk: userText, en: userText },
-    timestamp: nowTime(),
-    isRead: true,
-  };
-
-  // Include recent chat context if starting fresh without previous_interaction_id
   let inputText = userText;
   if (!session.geminiInteractionId && session.messages.length > 0) {
     const historySnippet = session.messages
@@ -186,27 +269,159 @@ export async function sendFreeTextToGemini(
     inputText = `Recent chat context:\n${historySnippet}\n\nBUYER'S NEW MESSAGE: ${userText}`;
   }
 
-  const response = await ai.interactions.create({
-    model: 'gemini-4-hydrogen',
-    input: inputText,
-    previous_interaction_id: session.geminiInteractionId,
-    system_instruction: buildSellerSystemPrompt(item, session, lang, currency),
-    response_format: {
-      type: 'text',
-      mime_type: 'application/json',
-      schema: RESPONSE_SCHEMA,
-    },
+  const candidateModels = Array.from(
+    new Set([
+      config.model || 'gemini-4-hydrogen',
+      'gemini-3.5-flash-lite',
+      'gemini-4-argon',
+    ])
+  );
+
+  let lastErr: unknown;
+  for (const modelName of candidateModels) {
+    try {
+      const response = await ai.interactions.create({
+        model: modelName,
+        input: inputText,
+        previous_interaction_id:
+          modelName === candidateModels[0] ? session.geminiInteractionId : undefined,
+        system_instruction: buildSellerSystemPrompt(item, session, lang, currency),
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: RESPONSE_SCHEMA,
+        },
+      });
+      const parsed = extractJson(response.output_text || '{}');
+      return { parsed, interactionId: response.id };
+    } catch (err) {
+      lastErr = err;
+      const msg = err instanceof Error ? err.message : String(err);
+      // Retry with next model only on transient capacity/rate/unavailable errors
+      if (/503|429|high demand|overloaded|unavailable/i.test(msg)) {
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw lastErr;
+}
+
+async function callOpenAICompatible(
+  config: AIConfig,
+  item: MarketplaceItem,
+  session: NegotiationSession,
+  userText: string,
+  lang: Language,
+  currency: Currency
+): Promise<GeminiTurnResult> {
+  const baseUrl =
+    config.provider === 'custom'
+      ? (config.customBaseUrl || PROVIDER_DEFAULTS.custom.baseUrl).replace(/\/+$/, '')
+      : PROVIDER_DEFAULTS[config.provider].baseUrl;
+
+  const model = config.model || PROVIDER_DEFAULTS[config.provider].defaultModel;
+
+  const historyMessages = session.messages
+    .filter((m) => m.sender !== 'system')
+    .slice(-10)
+    .map((m) => ({
+      role: m.sender === 'player' ? ('user' as const) : ('assistant' as const),
+      content: m.text[lang],
+    }));
+
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (config.apiKey) {
+    headers.Authorization = `Bearer ${config.apiKey}`;
+  }
+  if (config.provider === 'openrouter') {
+    headers['HTTP-Referer'] = window.location.origin;
+    headers['X-Title'] = 'Baraholka PRO';
+  }
+
+  const res = await fetch(`${baseUrl}/chat/completions`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      model,
+      temperature: 0.75,
+      response_format: { type: 'json_object' },
+      messages: [
+        {
+          role: 'system',
+          content: buildSellerSystemPrompt(item, session, lang, currency),
+        },
+        ...historyMessages,
+        { role: 'user', content: userText },
+      ],
+    }),
   });
 
-  const rawText = response.output_text || '{}';
-  const parsed = JSON.parse(rawText) as GeminiTurnResult;
+  if (!res.ok) {
+    const errBody = await res.text().catch(() => '');
+    throw new Error(`${res.status} ${errBody.slice(0, 180) || res.statusText}`);
+  }
+
+  const data = (await res.json()) as {
+    choices?: { message?: { content?: string } }[];
+  };
+  const content = data.choices?.[0]?.message?.content || '{}';
+  return extractJson(content);
+}
+
+export async function sendFreeTextToAI(
+  config: AIConfig,
+  item: MarketplaceItem,
+  session: NegotiationSession,
+  userText: string,
+  lang: Language,
+  currency: Currency,
+  mode: GameMode
+): Promise<{ updatedSession: NegotiationSession; sellerReply: ChatMessage }> {
+  const playerMsg: ChatMessage = {
+    id: makeId('usr-ai'),
+    sender: 'player',
+    text: { uk: userText, en: userText },
+    timestamp: nowTime(),
+    isRead: true,
+  };
+
+  let parsed: GeminiTurnResult;
+  let nextInteractionId = session.geminiInteractionId;
+
+  if (config.provider === 'gemini') {
+    const res = await callGeminiWithFallback(
+      config,
+      item,
+      session,
+      userText,
+      lang,
+      currency
+    );
+    parsed = res.parsed;
+    nextInteractionId = res.interactionId ?? nextInteractionId;
+  } else {
+    parsed = await callOpenAICompatible(
+      config,
+      item,
+      session,
+      userText,
+      lang,
+      currency
+    );
+  }
 
   const nextTurns = session.turns + 1;
   const nextStage = Math.min(5, session.stage + 1);
   const newPatience = clampPatience(session.patience + (parsed.patienceDelta ?? 0));
   const boundedPrice = Math.max(
     10,
-    Math.min(session.currentPriceUah, Math.round(parsed.newPriceUah || session.currentPriceUah))
+    Math.min(
+      session.currentPriceUah,
+      Math.round(parsed.newPriceUah || session.currentPriceUah)
+    )
   );
 
   const sellerReply: ChatMessage = {
@@ -226,7 +441,9 @@ export async function sendFreeTextToGemini(
   let finishedOutcome: NegotiationSession['outcome'] | undefined;
   if (outcomeType) {
     const finalPrice =
-      outcomeType === 'blocked' || outcomeType === 'snatched' || outcomeType === 'exposed'
+      outcomeType === 'blocked' ||
+      outcomeType === 'snatched' ||
+      outcomeType === 'exposed'
         ? 0
         : Math.max(0, Math.round(parsed.finalPriceUah ?? boundedPrice));
 
@@ -239,9 +456,14 @@ export async function sendFreeTextToGemini(
         : Math.max(0, item.priceUah - finalPrice) + bonusVal;
 
     const discountPct =
-      outcomeType === 'blocked' || outcomeType === 'snatched' || outcomeType === 'exposed'
+      outcomeType === 'blocked' ||
+      outcomeType === 'snatched' ||
+      outcomeType === 'exposed'
         ? 0
-        : Math.max(0, Math.round(((item.priceUah - finalPrice) / item.priceUah) * 100));
+        : Math.max(
+            0,
+            Math.round(((item.priceUah - finalPrice) / item.priceUah) * 100)
+          );
 
     const commissionEarnedUah =
       mode === 'career'
@@ -271,7 +493,7 @@ export async function sendFreeTextToGemini(
 
   const updatedSession: NegotiationSession = {
     ...session,
-    geminiInteractionId: response.id ?? session.geminiInteractionId,
+    geminiInteractionId: nextInteractionId,
     turns: nextTurns,
     stage: nextStage,
     patience: newPatience,
