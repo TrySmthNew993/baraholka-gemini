@@ -1,10 +1,13 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Package,
   RefreshCw,
+  Send,
   ShieldAlert,
   Sparkles,
   Tag,
@@ -27,6 +30,11 @@ import {
   createBuyerSession,
   type SellerReplyAction,
 } from '../engine/sellingEngine';
+import {
+  getSavedAIConfig,
+  PROVIDER_DEFAULTS,
+  sendBuyerFreeTextToAI,
+} from '../engine/geminiSellerAI';
 import { formatPrice, getOfferStep, uahToCurrency, currencyToUah } from '../utils/currency';
 import { t } from '../i18n/translations';
 
@@ -77,15 +85,34 @@ export function SellView({
   const [askingDisplay, setAskingDisplay] = useState(0);
   const [honestListing, setHonestListing] = useState(true);
   const [activeBuyerId, setActiveBuyerId] = useState<string | null>(null);
+  const [freeText, setFreeText] = useState('');
+  const [isTyping, setIsTyping] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [showQuickChips, setShowQuickChips] = useState(false);
+  const bottomRef = useRef<HTMLDivElement>(null);
+
+  const soldItemIds = useMemo(() => {
+    const set = new Set<string>();
+    for (const bs of Object.values(buyerSessions)) {
+      if (bs.status === 'sold') set.add(bs.sellItemId);
+    }
+    return set;
+  }, [buyerSessions]);
 
   const purchasedItems = useMemo(
-    () => buildPurchasedSellables(sessions, itemsById),
-    [sessions, itemsById]
+    () =>
+      buildPurchasedSellables(sessions, itemsById).filter(
+        (i) => !soldItemIds.has(i.id)
+      ),
+    [sessions, itemsById, soldItemIds]
   );
 
   const allSellables = useMemo(
-    () => [...purchasedItems, ...READY_TO_SELL_ITEMS],
-    [purchasedItems]
+    () => [
+      ...purchasedItems,
+      ...READY_TO_SELL_ITEMS.filter((i) => !soldItemIds.has(i.id)),
+    ],
+    [purchasedItems, soldItemIds]
   );
 
   const filtered = useMemo(() => {
@@ -96,8 +123,9 @@ export function SellView({
 
   const activeBuyerSession = activeBuyerId ? buyerSessions[activeBuyerId] : undefined;
   const activeSellItem = activeBuyerSession
-    ? allSellables.find((i) => i.id === activeBuyerSession.sellItemId) ??
-      READY_TO_SELL_ITEMS[0]
+    ? [...buildPurchasedSellables(sessions, itemsById), ...READY_TO_SELL_ITEMS].find(
+        (i) => i.id === activeBuyerSession.sellItemId
+      ) ?? READY_TO_SELL_ITEMS[0]
     : undefined;
 
   const openListingSetup = (item: SellableItem) => {
@@ -113,10 +141,11 @@ export function SellView({
     onUpsertBuyerSession(bs);
     setSelectedItem(null);
     setActiveBuyerId(bs.id);
+    setAiError(null);
   };
 
   const handleSellerAction = (action: SellerReplyAction) => {
-    if (!activeBuyerSession || !activeSellItem || activeBuyerSession.status !== 'active')
+    if (!activeBuyerSession || !activeSellItem || activeBuyerSession.status !== 'active' || isTyping)
       return;
     const updated = applySellerAction(
       activeBuyerSession,
@@ -125,6 +154,63 @@ export function SellView({
       currency
     );
     onUpsertBuyerSession(updated);
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  const handleSendFreeText = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const text = freeText.trim();
+    if (!text || !activeBuyerSession || !activeSellItem || isTyping || activeBuyerSession.status !== 'active')
+      return;
+
+    const config = getSavedAIConfig();
+    if (!config.apiKey && config.provider !== 'custom') {
+      setAiError(
+        lang === 'uk'
+          ? 'Додайте API-ключ у вкладці Профіль або у верхній панелі чату купівлі, щоб писати ШІ-покупцю!'
+          : 'Add your AI API key in Profile (or in a Buy chat) to text AI buyers!'
+      );
+      return;
+    }
+
+    setAiError(null);
+    setFreeText('');
+    const prevSnapshot = activeBuyerSession;
+    const optimistic = {
+      ...activeBuyerSession,
+      messages: [
+        ...activeBuyerSession.messages,
+        {
+          id: `opt-${Date.now()}`,
+          sender: 'player' as const,
+          text: { uk: text, en: text },
+          timestamp: new Date().toTimeString().slice(0, 5),
+          isRead: true,
+        },
+      ],
+    };
+    onUpsertBuyerSession(optimistic);
+    setIsTyping(true);
+
+    try {
+      const updated = await sendBuyerFreeTextToAI(
+        config,
+        prevSnapshot,
+        activeSellItem,
+        text,
+        lang,
+        currency
+      );
+      setIsTyping(false);
+      onUpsertBuyerSession(updated);
+      bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    } catch (err) {
+      setIsTyping(false);
+      const msg = err instanceof Error ? err.message : 'AI error';
+      setAiError(`${PROVIDER_DEFAULTS[config.provider].label}: ${msg}`);
+      onUpsertBuyerSession(prevSnapshot);
+      setFreeText(text);
+    }
   };
 
   const handleFindAnotherBuyer = () => {
@@ -137,11 +223,13 @@ export function SellView({
     );
     onUpsertBuyerSession(nextBs);
     setActiveBuyerId(nextBs.id);
+    setAiError(null);
   };
 
-  // ================= SUBVIEW: ACTIVE BUYER CHAT =================
+  // ================= SUBVIEW: ACTIVE AI BUYER CHAT =================
   if (activeBuyerSession && activeSellItem) {
     const isFinished = activeBuyerSession.status !== 'active';
+    const aiCfg = getSavedAIConfig();
     return (
       <div className="flex flex-col h-full bg-[#e8edf0]">
         <header className="bg-[#002f34] text-white px-3 py-2.5 flex items-center gap-2.5 shrink-0">
@@ -157,7 +245,11 @@ export function SellView({
               {t(activeBuyerSession.buyerName, lang)}
             </p>
             <p className="text-[11px] text-teal-200 truncate">
-              {lang === 'uk' ? 'Покупець пише вам' : 'Incoming buyer'}
+              {isTyping
+                ? lang === 'uk'
+                  ? 'друкує...'
+                  : 'typing...'
+                : `${PROVIDER_DEFAULTS[aiCfg.provider].label} · ${lang === 'uk' ? 'Покупець' : 'Buyer'}`}
             </p>
           </div>
           <div className="text-right">
@@ -228,6 +320,22 @@ export function SellView({
             );
           })}
 
+          {isTyping && (
+            <div className="flex justify-start animate-pop-in">
+              <div className="bg-white border border-slate-200 rounded-2xl rounded-bl-sm px-4 py-3 flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-slate-400 typing-dot" />
+                <span className="w-2 h-2 rounded-full bg-slate-400 typing-dot" />
+                <span className="w-2 h-2 rounded-full bg-slate-400 typing-dot" />
+              </div>
+            </div>
+          )}
+
+          {aiError && (
+            <div className="bg-rose-50 border border-rose-200 text-rose-800 text-[12px] font-semibold px-3 py-2 rounded-xl">
+              {aiError}
+            </div>
+          )}
+
           {isFinished && (
             <div
               className={`rounded-2xl p-4 border shadow-sm animate-pop-in ${
@@ -239,8 +347,8 @@ export function SellView({
               <p className="text-[15px] font-black text-slate-900">
                 {activeBuyerSession.status === 'sold'
                   ? lang === 'uk'
-                    ? '💰 Продано!'
-                    : '💰 Sold!'
+                    ? '💰 Продано! Предмет знято зі складу.'
+                    : '💰 Sold! Removed from stash.'
                   : activeBuyerSession.status === 'busted'
                   ? lang === 'uk'
                     ? '🚨 Вас викрили!'
@@ -263,14 +371,16 @@ export function SellView({
                 </p>
               )}
               <div className="mt-3 flex gap-2">
-                <button
-                  type="button"
-                  onClick={handleFindAnotherBuyer}
-                  className="flex-1 py-2 px-3 rounded-xl bg-white border border-slate-300 text-slate-800 font-bold text-[12px] flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  <span>{lang === 'uk' ? 'Інший покупець' : 'Next Buyer'}</span>
-                </button>
+                {activeBuyerSession.status !== 'sold' && (
+                  <button
+                    type="button"
+                    onClick={handleFindAnotherBuyer}
+                    className="flex-1 py-2 px-3 rounded-xl bg-white border border-slate-300 text-slate-800 font-bold text-[12px] flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>{lang === 'uk' ? 'Інший покупець' : 'Next Buyer'}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setActiveBuyerId(null)}
@@ -281,52 +391,97 @@ export function SellView({
               </div>
             </div>
           )}
+          <div ref={bottomRef} />
         </div>
 
         {!isFinished && (
-          <div className="bg-white border-t border-slate-200 p-3 space-y-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => handleSellerAction('accept_offer')}
-              className="w-full py-2.5 px-3 rounded-xl bg-[#002f34] text-white font-bold text-[13px] flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <CheckCircle2 className="w-4 h-4 text-[#23e5db]" />
-              <span>
-                {lang === 'uk'
-                  ? `Продати за ${formatPrice(activeBuyerSession.buyerOfferUah, currency)}`
-                  : `Accept ${formatPrice(activeBuyerSession.buyerOfferUah, currency)}`}
-              </span>
-            </button>
-            <div className="grid grid-cols-2 gap-1.5">
+          <div className="bg-white border-t border-slate-200 p-3 space-y-2 shrink-0">
+            <form onSubmit={handleSendFreeText} className="flex items-center gap-1.5">
+              <input
+                type="text"
+                value={freeText}
+                onChange={(e) => setFreeText(e.target.value)}
+                disabled={isTyping}
+                placeholder={
+                  lang === 'uk'
+                    ? 'Відповісти покупцю своїми словами...'
+                    : 'Reply to buyer in your own words...'
+                }
+                className="flex-1 bg-slate-100 border border-slate-200 rounded-xl px-3 py-2.5 text-[13px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#002f34] focus:bg-white"
+              />
+              <button
+                type="submit"
+                disabled={isTyping || !freeText.trim()}
+                className="w-10 h-10 rounded-xl bg-[#002f34] text-[#23e5db] flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-40"
+              >
+                <Send className="w-4.5 h-4.5" />
+              </button>
+            </form>
+
+            <div className="flex gap-1.5">
               <button
                 type="button"
-                onClick={() => handleSellerAction('hold_firm')}
-                className="py-2 px-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-800 font-bold text-[12px] cursor-pointer"
+                disabled={isTyping}
+                onClick={() => handleSellerAction('accept_offer')}
+                className="flex-1 py-2 px-3 rounded-xl bg-teal-50 border border-teal-200 text-[#002f34] font-bold text-[12px] flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                🔥 {lang === 'uk' ? 'Тримати ціну' : 'Hold Firm'}
+                <CheckCircle2 className="w-4 h-4 text-teal-700" />
+                <span>
+                  {lang === 'uk'
+                    ? `Продати за ${formatPrice(activeBuyerSession.buyerOfferUah, currency)}`
+                    : `Accept ${formatPrice(activeBuyerSession.buyerOfferUah, currency)}`}
+                </span>
               </button>
               <button
                 type="button"
-                onClick={() => handleSellerAction('small_discount')}
-                className="py-2 px-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-800 font-bold text-[12px] cursor-pointer"
+                onClick={() => setShowQuickChips((v) => !v)}
+                className="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 font-bold text-[12px] flex items-center gap-1 cursor-pointer"
               >
-                🤝 {lang === 'uk' ? 'Скинути трохи' : 'Meet Halfway'}
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSellerAction('pitch_bonus')}
-                className="py-2 px-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-800 font-bold text-[12px] cursor-pointer"
-              >
-                🎁 {lang === 'uk' ? 'Додати бонус' : 'Offer Bonus'}
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSellerAction('block_buyer')}
-                className="py-2 px-2.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 font-bold text-[12px] cursor-pointer"
-              >
-                🚫 {lang === 'uk' ? 'Послати в ЧС' : 'Block'}
+                <span>{lang === 'uk' ? 'Швидкі' : 'Quick'}</span>
+                {showQuickChips ? (
+                  <ChevronDown className="w-3.5 h-3.5" />
+                ) : (
+                  <ChevronUp className="w-3.5 h-3.5" />
+                )}
               </button>
             </div>
+
+            {showQuickChips && (
+              <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-slate-100">
+                <button
+                  type="button"
+                  disabled={isTyping}
+                  onClick={() => handleSellerAction('hold_firm')}
+                  className="py-2 px-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-800 font-bold text-[12px] cursor-pointer"
+                >
+                  🔥 {lang === 'uk' ? 'Тримати ціну' : 'Hold Firm'}
+                </button>
+                <button
+                  type="button"
+                  disabled={isTyping}
+                  onClick={() => handleSellerAction('small_discount')}
+                  className="py-2 px-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-800 font-bold text-[12px] cursor-pointer"
+                >
+                  🤝 {lang === 'uk' ? 'Скинути трохи' : 'Meet Halfway'}
+                </button>
+                <button
+                  type="button"
+                  disabled={isTyping}
+                  onClick={() => handleSellerAction('pitch_bonus')}
+                  className="py-2 px-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-800 font-bold text-[12px] cursor-pointer"
+                >
+                  🎁 {lang === 'uk' ? 'Додати бонус' : 'Offer Bonus'}
+                </button>
+                <button
+                  type="button"
+                  disabled={isTyping}
+                  onClick={() => handleSellerAction('block_buyer')}
+                  className="py-2 px-2.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 font-bold text-[12px] cursor-pointer"
+                >
+                  🚫 {lang === 'uk' ? 'Послати в ЧС' : 'Block'}
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -362,7 +517,6 @@ export function SellView({
         </div>
       </header>
 
-      {/* Filter Pills */}
       <div className="bg-white border-b border-slate-200 flex gap-1.5 overflow-x-auto no-scrollbar px-3 py-2.5 shrink-0">
         {(['all', 'bought', 'legal_new', 'legal_old', 'gray_sketchy'] as const).map(
           (f) => (
@@ -382,7 +536,6 @@ export function SellView({
         )}
       </div>
 
-      {/* Listing Modal Sheet */}
       {selectedItem && (
         <div className="absolute inset-0 z-30 bg-black/50 flex items-end justify-center p-3">
           <div className="bg-white w-full rounded-2xl p-4 shadow-xl animate-pop-in space-y-3">
@@ -481,7 +634,6 @@ export function SellView({
       )}
 
       <div className="flex-1 overflow-y-auto px-3 py-3 space-y-3">
-        {/* Recent Buyer Chats */}
         {recentBuyerChats.length > 0 && (
           <div>
             <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
@@ -520,62 +672,71 @@ export function SellView({
           </div>
         )}
 
-        {/* Inventory Grid */}
         <div>
           <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 flex items-center gap-1">
             <Package className="w-3.5 h-3.5" />
             <span>
-              {lang === 'uk' ? 'Оберіть товар для продажу' : 'Pick an item to sell'}
+              {lang === 'uk'
+                ? `Товари на складі (${filtered.length})`
+                : `Stash Items (${filtered.length})`}
             </span>
           </p>
 
-          <div className="grid grid-cols-2 gap-2.5 pb-4">
-            {filtered.map((item) => {
-              const meta = LEGALITY_META[item.legality];
-              return (
-                <article
-                  key={item.id}
-                  onClick={() => openListingSetup(item)}
-                  className="bg-white rounded-xl overflow-hidden border border-slate-200/70 shadow-xs flex flex-col cursor-pointer active:scale-[0.98] transition"
-                >
-                  <div className="relative aspect-[4/3] bg-slate-200">
-                    <img
-                      src={item.image}
-                      alt={t(item.title, lang)}
-                      className="w-full h-full object-cover"
-                    />
-                    <span
-                      className={`absolute top-1.5 left-1.5 text-[9.5px] font-extrabold px-1.5 py-0.5 rounded ${
-                        item.fromPurchased
-                          ? 'bg-teal-600 text-white'
-                          : meta.badgeClass
-                      }`}
-                    >
-                      {item.fromPurchased
-                        ? lang === 'uk'
-                          ? '⭐ Куплено'
-                          : '⭐ Bought'
-                        : t(meta, lang)}
-                    </span>
-                    {item.legality === 'gray_sketchy' && (
-                      <AlertTriangle className="w-4 h-4 text-rose-500 absolute bottom-1.5 right-1.5 bg-white rounded-full p-0.5" />
-                    )}
-                  </div>
-                  <div className="p-2.5">
-                    <p className="text-[12px] font-bold text-slate-800 line-clamp-2 min-h-[32px]">
-                      {t(item.title, lang)}
-                    </p>
-                    <p className="text-[11px] text-slate-500 mt-1">
-                      {lang === 'uk' ? 'Ринок:' : 'Market:'}{' '}
-                      <span className="font-extrabold text-[#002f34]">
-                        {formatPrice(item.marketValueUah, currency)}
+          {filtered.length === 0 ? (
+            <div className="bg-white rounded-2xl p-6 text-center text-[13px] text-slate-500 border border-slate-200/70">
+              {lang === 'uk'
+                ? 'Усі товари з цієї категорії вже продані! Купіть ще у вкладці «Купити».'
+                : 'Everything here is sold! Buy more deals in the Buy tab.'}
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-2.5 pb-4">
+              {filtered.map((item) => {
+                const meta = LEGALITY_META[item.legality];
+                return (
+                  <article
+                    key={item.id}
+                    onClick={() => openListingSetup(item)}
+                    className="bg-white rounded-xl overflow-hidden border border-slate-200/70 shadow-xs flex flex-col cursor-pointer active:scale-[0.98] transition"
+                  >
+                    <div className="relative aspect-[4/3] bg-slate-200">
+                      <img
+                        src={item.image}
+                        alt={t(item.title, lang)}
+                        className="w-full h-full object-cover"
+                      />
+                      <span
+                        className={`absolute top-1.5 left-1.5 text-[9.5px] font-extrabold px-1.5 py-0.5 rounded ${
+                          item.fromPurchased
+                            ? 'bg-teal-600 text-white'
+                            : meta.badgeClass
+                        }`}
+                      >
+                        {item.fromPurchased
+                          ? lang === 'uk'
+                            ? '⭐ Куплено'
+                            : '⭐ Bought'
+                          : t(meta, lang)}
                       </span>
-                    </p>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
+                      {item.legality === 'gray_sketchy' && (
+                        <AlertTriangle className="w-4 h-4 text-rose-500 absolute bottom-1.5 right-1.5 bg-white rounded-full p-0.5" />
+                      )}
+                    </div>
+                    <div className="p-2.5">
+                      <p className="text-[12px] font-bold text-slate-800 line-clamp-2 min-h-[32px]">
+                        {t(item.title, lang)}
+                      </p>
+                      <p className="text-[11px] text-slate-500 mt-1">
+                        {lang === 'uk' ? 'Ринок:' : 'Market:'}{' '}
+                        <span className="font-extrabold text-[#002f34]">
+                          {formatPrice(item.marketValueUah, currency)}
+                        </span>
+                      </p>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
     </div>

@@ -1,5 +1,6 @@
 import { GoogleGenAI } from '@google/genai';
 import type {
+  BuyerSession,
   ChatMessage,
   Currency,
   GameMode,
@@ -7,6 +8,7 @@ import type {
   MarketplaceItem,
   NegotiationSession,
   OutcomeType,
+  SellableItem,
 } from '../types/game';
 import { UAH_PER_EUR } from '../utils/currency';
 import { clampPatience } from './negotiationEngine';
@@ -556,4 +558,209 @@ export async function sendFreeTextToAI(
   };
 
   return { updatedSession, sellerReply };
+}
+
+interface BuyerAITurnResult {
+  reply: string;
+  moodDelta: number;
+  newOfferUah: number;
+  outcome: 'none' | 'sold' | 'walked' | 'busted';
+}
+
+const BUYER_SCHEMA = {
+  type: 'object',
+  properties: {
+    reply: { type: 'string' },
+    moodDelta: { type: 'integer' },
+    newOfferUah: { type: 'integer' },
+    outcome: { type: 'string', enum: ['none', 'sold', 'walked', 'busted'] },
+  },
+  required: ['reply', 'moodDelta', 'newOfferUah', 'outcome'],
+};
+
+function buildBuyerSystemPrompt(
+  bs: BuyerSession,
+  item: SellableItem,
+  lang: Language,
+  currency: Currency
+): string {
+  const flawNote =
+    item.legality === 'gray_sketchy' && !bs.honestListing
+      ? `SECRET FLAW THE SELLER IS HIDING: "${item.hiddenFlaw?.[lang]}". If you are a detective/flipper or the seller slips up / sounds shady, you can suspect or bust them (outcome="busted")!`
+      : item.legality === 'gray_sketchy' && bs.honestListing
+      ? `Seller honestly disclosed: "${item.hiddenFlaw?.[lang]}".`
+      : 'Item is legitimate.';
+
+  return `You are roleplaying as a real BUYER messaging a seller on an online second-hand marketplace.
+
+LISTING YOU WANT TO BUY:
+- Item: ${bs.title[lang]}
+- Seller's Asking Price: ${bs.askingPriceUah} UAH (~${Math.round(bs.askingPriceUah / UAH_PER_EUR)} EUR)
+- Your Current Offer: ${bs.buyerOfferUah} UAH (~${Math.round(bs.buyerOfferUah / UAH_PER_EUR)} EUR)
+- ${flawNote}
+
+YOUR BUYER PERSONA:
+- Name: ${bs.buyerName[lang]}
+- Archetype: ${bs.buyerType} (flipper = wants cheap deal fast; detective = asks tough inspection questions; student = polite & tight budget; whale = ready to pay near asking if legit; aggressive = pushy & impatient)
+- Current Mood (0-100): ${bs.buyerMood}
+
+RULES:
+1. Reply in the seller's language (default: ${lang === 'uk' ? 'Ukrainian' : 'English'}), 1–3 natural chat sentences.
+2. Currency displayed is ${currency} (1 EUR = ${UAH_PER_EUR} UAH).
+3. If seller makes a good pitch/bonus or meets you reasonably, raise newOfferUah (up to ~105% of askingPriceUah if whale). If seller is rude or mood <= 10, set outcome="walked". If you accept the seller's price/terms, set outcome="sold". If you catch a hidden scam/flaw on an unhonest gray item, set outcome="busted".
+4. Respond ONLY with valid JSON: {"reply": string, "moodDelta": integer, "newOfferUah": integer, "outcome": "none"|"sold"|"walked"|"busted"}`;
+}
+
+export async function sendBuyerFreeTextToAI(
+  config: AIConfig,
+  bs: BuyerSession,
+  item: SellableItem,
+  userText: string,
+  lang: Language,
+  currency: Currency
+): Promise<BuyerSession> {
+  const playerMsg: ChatMessage = {
+    id: makeId('me-ai'),
+    sender: 'player',
+    text: { uk: userText, en: userText },
+    timestamp: nowTime(),
+    isRead: true,
+  };
+
+  let parsed: BuyerAITurnResult;
+
+  if (config.provider === 'gemini') {
+    const ai = new GoogleGenAI({ apiKey: config.apiKey });
+    const historySnippet = bs.messages
+      .slice(-8)
+      .map((m) => `${m.sender === 'player' ? 'SELLER' : 'BUYER'}: ${m.text[lang]}`)
+      .join('\n');
+    const promptInput = `Recent chat:\n${historySnippet}\n\nSELLER'S NEW MESSAGE: ${userText}`;
+
+    const candidates = Array.from(
+      new Set([config.model || 'gemini-4-hydrogen', 'gemini-3.5-flash-lite', 'gemini-4-argon'])
+    );
+    let lastErr: unknown;
+    let result: BuyerAITurnResult | null = null;
+    for (const modelName of candidates) {
+      try {
+        const res = await ai.interactions.create({
+          model: modelName,
+          input: promptInput,
+          system_instruction: buildBuyerSystemPrompt(bs, item, lang, currency),
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: BUYER_SCHEMA,
+          },
+        });
+        result = JSON.parse((res.output_text || '{}').trim()) as BuyerAITurnResult;
+        break;
+      } catch (err) {
+        lastErr = err;
+        const msg = err instanceof Error ? err.message : String(err);
+        if (/503|429|high demand|overloaded|unavailable/i.test(msg)) continue;
+        throw err;
+      }
+    }
+    if (!result) throw lastErr;
+    parsed = result;
+  } else {
+    const baseUrl =
+      config.provider === 'custom'
+        ? (config.customBaseUrl || PROVIDER_DEFAULTS.custom.baseUrl).replace(/\/+$/, '')
+        : PROVIDER_DEFAULTS[config.provider].baseUrl;
+    let model = config.model || PROVIDER_DEFAULTS[config.provider].defaultModel;
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (config.apiKey) headers.Authorization = `Bearer ${config.apiKey}`;
+    if (config.provider === 'openrouter') {
+      headers['HTTP-Referer'] = window.location.origin;
+      headers['X-Title'] = 'Baraholka PRO';
+    }
+
+    const historyMessages = bs.messages
+      .filter((m) => m.sender !== 'system')
+      .slice(-10)
+      .map((m) => ({
+        role: m.sender === 'player' ? ('user' as const) : ('assistant' as const),
+        content: m.text[lang],
+      }));
+
+    const sendReq = (mName: string, useJson: boolean) =>
+      fetch(`${baseUrl}/chat/completions`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          model: mName,
+          temperature: 0.75,
+          ...(useJson ? { response_format: { type: 'json_object' } } : {}),
+          messages: [
+            { role: 'system', content: buildBuyerSystemPrompt(bs, item, lang, currency) },
+            ...historyMessages,
+            { role: 'user', content: userText },
+          ],
+        }),
+      });
+
+    let res = await sendReq(model, true);
+    if (res.status === 404 || res.status === 400) {
+      const errText = await res.text().catch(() => '');
+      if (/model_not_found|does not exist|not found/i.test(errText)) {
+        const discovered = await discoverChatModel(baseUrl, headers);
+        if (discovered) {
+          model = discovered;
+          saveAIConfig({ ...config, model: discovered });
+          res = await sendReq(model, true);
+        }
+      } else if (/response_format|json_object/i.test(errText)) {
+        res = await sendReq(model, false);
+      }
+    }
+    if (!res.ok) {
+      const errBody = await res.text().catch(() => '');
+      throw new Error(`${res.status} ${errBody.slice(0, 160) || res.statusText}`);
+    }
+    const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
+    const raw = data.choices?.[0]?.message?.content || '{}';
+    const match = raw.match(/\{[\s\S]*\}/);
+    parsed = JSON.parse(match ? match[0] : raw) as BuyerAITurnResult;
+  }
+
+  const nextMood = clampPatience(bs.buyerMood + (parsed.moodDelta ?? 0));
+  const nextOffer = Math.max(
+    10,
+    Math.min(
+      Math.round(bs.askingPriceUah * 1.15),
+      Math.round(parsed.newOfferUah || bs.buyerOfferUah)
+    )
+  );
+
+  const buyerMsg: ChatMessage = {
+    id: makeId('buy-ai'),
+    sender: 'seller',
+    text: { uk: parsed.reply, en: parsed.reply },
+    timestamp: nowTime(),
+  };
+
+  let status: BuyerSession['status'] =
+    parsed.outcome && parsed.outcome !== 'none' ? parsed.outcome : 'active';
+  if (status === 'active' && nextMood <= 0) status = 'walked';
+
+  const profitUah =
+    status === 'sold'
+      ? nextOffer - bs.costUah
+      : status === 'busted'
+      ? -Math.round(bs.costUah * 0.15)
+      : undefined;
+
+  return {
+    ...bs,
+    turns: bs.turns + 1,
+    buyerMood: nextMood,
+    buyerOfferUah: nextOffer,
+    messages: [...bs.messages, playerMsg, buyerMsg],
+    status,
+    profitUah,
+    updatedAt: Date.now(),
+  };
 }
