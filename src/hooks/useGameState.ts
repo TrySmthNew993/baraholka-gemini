@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type {
+  BuyerSession,
   Currency,
   GameMode,
   GameState,
@@ -21,6 +22,8 @@ function createEmptyProgress(): ModeProgress {
     dealsClosed: 0,
     careerCapitalUah: 0,
     careerCommissionUah: 0,
+    buyerSessions: {},
+    totalResellProfitUah: 0,
   };
 }
 
@@ -140,6 +143,36 @@ export function useGameState() {
     });
   }, []);
 
+  const upsertBuyerSession = useCallback((buyerSession: BuyerSession) => {
+    setState((prev) => {
+      const m = prev.mode;
+      const cur = prev[m];
+      const nextBuyerSessions = {
+        ...(cur.buyerSessions ?? {}),
+        [buyerSession.id]: buyerSession,
+      };
+      let totalResellProfitUah = 0;
+      for (const bs of Object.values(nextBuyerSessions)) {
+        if (bs.status === 'sold' || bs.status === 'busted') {
+          totalResellProfitUah += bs.profitUah ?? 0;
+        }
+      }
+      const nextCapital = Math.max(
+        0,
+        cur.careerCommissionUah + totalResellProfitUah
+      );
+      return {
+        ...prev,
+        [m]: {
+          ...cur,
+          buyerSessions: nextBuyerSessions,
+          totalResellProfitUah,
+          careerCapitalUah: nextCapital,
+        },
+      };
+    });
+  }, []);
+
   const resetCurrentMode = useCallback(() => {
     setState((prev) => ({
       ...prev,
@@ -157,6 +190,7 @@ export function useGameState() {
     setMode,
     toggleFavorite,
     upsertSession,
+    upsertBuyerSession,
     resetCurrentMode,
   };
 }

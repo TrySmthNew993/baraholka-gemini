@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Heart, MessageCircle, Store, User } from 'lucide-react';
+import { Heart, MessageCircle, Store, Tag, User } from 'lucide-react';
 import { ALL_ITEMS, ITEMS_BY_ID } from './data/items';
 import { useGameState } from './hooks/useGameState';
 import { UI, t } from './i18n/translations';
@@ -13,8 +13,9 @@ import { ItemDetailView } from './components/ItemDetailView';
 import { ChatScreen } from './components/ChatScreen';
 import { ChatsList } from './components/ChatsList';
 import { ProfileView } from './components/ProfileView';
+import { SellView } from './components/SellView';
 
-type TabId = 'feed' | 'favorites' | 'chats' | 'profile';
+type TabId = 'feed' | 'sell' | 'favorites' | 'chats' | 'profile';
 type ScreenState =
   | { type: 'tab'; tab: TabId }
   | { type: 'detail'; itemId: string; returnTab: TabId }
@@ -29,6 +30,7 @@ export function App() {
     setMode,
     toggleFavorite,
     upsertSession,
+    upsertBuyerSession,
     resetCurrentMode,
   } = useGameState();
 
@@ -98,6 +100,18 @@ export function App() {
               onToggleLanguage={toggleLanguage}
               onToggleCurrency={toggleCurrency}
               onToggleMode={toggleMode}
+            />
+          )}
+
+          {screen.type === 'tab' && screen.tab === 'sell' && (
+            <SellView
+              lang={lang}
+              currency={currency}
+              sessions={activeProgress.sessions}
+              itemsById={ITEMS_BY_ID}
+              buyerSessions={activeProgress.buyerSessions ?? {}}
+              totalResellProfitUah={activeProgress.totalResellProfitUah ?? 0}
+              onUpsertBuyerSession={upsertBuyerSession}
             />
           )}
 
@@ -187,10 +201,11 @@ export function App() {
         </main>
 
         {showBottomTabs && (
-          <nav className="bg-white border-t border-slate-200 px-2 py-1.5 grid grid-cols-4 shrink-0 pb-[max(0.4rem,env(safe-area-inset-bottom))]">
+          <nav className="bg-white border-t border-slate-200 px-1.5 py-1.5 grid grid-cols-5 shrink-0 pb-[max(0.4rem,env(safe-area-inset-bottom))]">
             {(
               [
                 { id: 'feed', icon: Store, label: UI.tabs.feed },
+                { id: 'sell', icon: Tag, label: UI.tabs.sell },
                 {
                   id: 'favorites',
                   icon: Heart,

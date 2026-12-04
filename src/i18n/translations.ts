@@ -59,7 +59,8 @@ export const UI = {
     } as Record<ItemTier, LocalizedText>,
   },
   tabs: {
-    feed: { uk: 'Оголошення', en: 'Browse' },
+    feed: { uk: 'Купити', en: 'Buy' },
+    sell: { uk: 'Продати', en: 'Sell' },
     favorites: { uk: 'Обране', en: 'Saved' },
     chats: { uk: 'Чати', en: 'Chats' },
     profile: { uk: 'Профіль', en: 'Profile' },

@@ -304,7 +304,7 @@ const MID_EVENTS: RandomMidChatEvent[] = [
   },
   {
     text: {
-      uk: '💬 (Продавець подумав): «Слухайте, дружина/родина вже просить швидше розібратися з цим до вихідних — можу ще трохи поступитися, якщо не затягнемо.»',
+      uk: '💬 (Продавець подумав): «Слухайте, родина вже просить швидше розібратися з цим до вихідних — можу ще трохи поступитися, якщо не затягнемо.»',
       en: '💬 (Seller thought about it): "Honestly my family wants this sorted before the weekend — I can budge a little more if we wrap up soon."',
     },
     patienceDelta: 10,
@@ -318,14 +318,38 @@ const MID_EVENTS: RandomMidChatEvent[] = [
     patienceDelta: 8,
     priceDeltaPct: -2,
   },
+  {
+    text: {
+      uk: '💸 (Терміновість): «Тільки що прийшла платіжка/рахунок — гроші реально потрібні сьогодні! Готовий скинути ще пару відсотків за оплату зараз.»',
+      en: '💸 (Urgent bill): "Just got an unexpected bill — actually need cash today! Willing to knock a bit more off for instant payment."',
+    },
+    patienceDelta: 14,
+    priceDeltaPct: -6,
+  },
+  {
+    text: {
+      uk: '😒 (Зміна настрою): «Щось я глянув ціни в конкурентів — у мене й так дешево. Далі торгуватись буде важче!»',
+      en: '😒 (Mood shift): "Just checked other listings — mine is already cheap. Gonna be firmer from here!"',
+    },
+    patienceDelta: -12,
+    priceDeltaPct: 0,
+  },
+  {
+    text: {
+      uk: '☕ (Гарний вайб): «Слухайте, настрій сьогодні супер! Якщо нормально домовимось — ще й каву поставлю при зустрічі.»',
+      en: '☕ (Good vibes): "Honestly in a great mood today! If we close smoothly, coffee’s on me at pickup."',
+    },
+    patienceDelta: 12,
+    priceDeltaPct: -3,
+  },
 ];
 
 export function maybeRollMidEvent(
   session: NegotiationSession
 ): RandomMidChatEvent | null {
-  if (session.eventFired || session.turns < 2) return null;
-  const rng = seededRandom(session.seed + session.turns * 31);
-  if (rng() > 0.48) return null;
+  if (session.turns < 2) return null;
+  const rng = seededRandom(session.seed + session.turns * 43);
+  if (rng() > 0.52) return null;
   const idx = Math.floor(rng() * MID_EVENTS.length);
   return MID_EVENTS[idx];
 }

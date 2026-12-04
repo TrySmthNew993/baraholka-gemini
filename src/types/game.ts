@@ -198,6 +198,39 @@ export interface NegotiationSession {
   updatedAt: number;
 }
 
+export type SellLegality = 'legal_new' | 'legal_old' | 'gray_sketchy';
+
+export interface SellableItem {
+  id: string;
+  title: LocalizedText;
+  legality: SellLegality;
+  costUah: number;
+  marketValueUah: number;
+  image: string;
+  hiddenFlaw?: LocalizedText;
+  fromPurchased?: boolean;
+}
+
+export interface BuyerSession {
+  id: string;
+  sellItemId: string;
+  title: LocalizedText;
+  image: string;
+  legality: SellLegality;
+  honestListing: boolean;
+  askingPriceUah: number;
+  costUah: number;
+  buyerName: LocalizedText;
+  buyerType: 'flipper' | 'detective' | 'student' | 'whale' | 'aggressive';
+  buyerMood: number;
+  buyerOfferUah: number;
+  turns: number;
+  messages: ChatMessage[];
+  status: 'active' | 'sold' | 'walked' | 'busted';
+  profitUah?: number;
+  updatedAt: number;
+}
+
 export interface ModeProgress {
   favorites: string[];
   sessions: Record<string, NegotiationSession>;
@@ -205,9 +238,10 @@ export interface ModeProgress {
   completedItemIds: string[];
   totalSavedUah: number;
   dealsClosed: number;
-  /** Career mode capital & commission tracking */
   careerCapitalUah: number;
   careerCommissionUah: number;
+  buyerSessions: Record<string, BuyerSession>;
+  totalResellProfitUah: number;
 }
 
 export interface GameState {

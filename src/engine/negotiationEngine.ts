@@ -161,9 +161,9 @@ export function createInitialSession(item: MarketplaceItem): NegotiationSession 
   const seed = Math.floor(Math.random() * 1000000) + 1;
   const rng = seededRandom(seed);
 
-  // Replay variability: +/- 10 patience, +/- 5% floor variance
-  const urgencyBonus = Math.round((rng() - 0.5) * 16);
-  const floorVariance = 0.95 + rng() * 0.1; // 0.95..1.05
+  // Wider replay variability: -18..+18 patience, 0.89..1.08 floor variance
+  const urgencyBonus = Math.round((rng() - 0.5) * 36);
+  const floorVariance = 0.89 + rng() * 0.19;
   const effectiveMinPriceUah = roundPriceUah(item.minPriceUah * floorVariance);
 
   const startNode = item.dialogue[item.startNodeId];
